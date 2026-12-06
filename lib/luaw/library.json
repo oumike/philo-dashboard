@@ -1,0 +1,10 @@
+{
+  "name": "luaw",
+  "version": "0.1.0",
+  "description": "Philo's Lua sandbox for widget scripts: memory and time limits, safe libraries, JSON, and the widget{} declaration.",
+  "dependencies": [
+    { "name": "ArduinoJson", "version": "7.4.3" },
+    { "name": "lua" },
+    { "name": "core" }
+  ]
+}

@@ -1,0 +1,50 @@
+# Builds the firmware and publishes site/ (the web flasher) to GitHub Pages.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: .pio-core
+          key: pio-${{ hashFiles('platformio.ini') }}
+      # The pioarduino platform rejects PlatformIO post-releases, so pin it.
+      - run: pip install platformio==6.2.0
+      - run: pio run -e tab5
+      - name: Assemble site
+        run: |
+          version=$(sed -n 's/.*-DPHILO_VERSION=\\"\(.*\)\\".*/\1/p' platformio.ini)
+          mkdir -p _site/firmware
+          cp site/index.html _site/
+          sed "s/VERSION/${version:-dev}/" site/manifest.json > _site/manifest.json
+          cp .pio/build/tab5/{bootloader,partitions,firmware}.bin _site/firmware/
+      - uses: actions/upload-pages-artifact@v3
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

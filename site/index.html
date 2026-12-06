@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Philo dashboard - flasher</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+ body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#1f2d3a;min-height:100vh;
+  background:linear-gradient(135deg,#cfe3f5,#d6eedd)}
+ main{max-width:640px;margin:0 auto;padding:48px 20px}
+ .card{background:rgba(255,255,255,.7);border-radius:16px;padding:24px;margin-top:20px}
+ h1{margin:0 0 4px}
+ .muted{color:#55697a}
+ esp-web-install-button button{font:inherit;border:0;border-radius:10px;padding:12px 22px;
+  background:#3a6ea5;color:#fff;cursor:pointer}
+ code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:4px}
+ a{color:#2f5f8f}
+</style>
+</head>
+<body>
+<main>
+ <h1>Philo</h1>
+ <p class="muted">A desktop dashboard for the M5Stack Tab5. Version <span id="ver">-</span>.</p>
+ <div class="card">
+  <h2>Install</h2>
+  <ol>
+   <li>Connect the Tab5 to this computer with a USB-C data cable.</li>
+   <li>Click <b>Install</b> and pick the Tab5's serial port.</li>
+  </ol>
+  <esp-web-install-button manifest="manifest.json">
+   <button slot="activate">Install</button>
+   <span slot="unsupported">Your browser can't flash devices. Use Chrome or Edge on a computer.</span>
+   <span slot="not-allowed">Open this page over https to flash.</span>
+  </esp-web-install-button>
+  <p class="muted">Updating keeps your settings unless you tick <i>Erase device</i>.
+   If the port doesn't connect, hold the Tab5's BOOT button while tapping reset, then try again.</p>
+ </div>
+ <div class="card">
+  <h2>After flashing</h2>
+  <p>Join Wi-Fi on the device, then open <code>http://philo.local</code> to arrange widgets.</p>
+  <p><a href="https://github.com/oumike/philo-dashboard">Source on GitHub</a></p>
+ </div>
+</main>
+<script>
+fetch('manifest.json').then(r=>r.json()).then(m=>document.getElementById('ver').textContent=m.version).catch(()=>{});
+</script>
+</body>
+</html>

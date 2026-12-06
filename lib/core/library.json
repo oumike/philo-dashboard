@@ -1,0 +1,6 @@
+{
+  "name": "core",
+  "version": "0.1.0",
+  "description": "Philo's platform-independent logic: config, backups, grid packing, pairing, rotation.",
+  "dependencies": [{ "name": "ArduinoJson", "version": "7.4.3" }]
+}

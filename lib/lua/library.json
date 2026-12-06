@@ -1,0 +1,11 @@
+{
+  "name": "lua",
+  "version": "5.4.7",
+  "description": "Lua 5.4.7 sources (lua.org, MIT). Headers only from here: lib/luaw compiles them as C++ (lua_onefile.cpp) so Lua errors unwind C++ code.",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcFilter": ["-<*>"]
+  }
+}
