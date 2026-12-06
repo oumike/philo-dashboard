@@ -86,7 +86,9 @@ ls -l dist
 [ "$mode" = release ] || exit 0
 
 git add VERSION
-git commit -m "Release $tag [skip ci]" -m "Signed-off-by: $(git config user.name) <$(git config user.email)>"
+if ! git diff --cached --quiet; then  # VERSION may already name this release
+  git commit -m "Release $tag [skip ci]" -m "Signed-off-by: $(git config user.name) <$(git config user.email)>"
+fi
 git tag -a "$tag" -m "$tag"
 git push origin main "$tag"
 assets=(dist/*.bin dist/*.sig dist/SHA256SUMS)
