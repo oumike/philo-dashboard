@@ -31,6 +31,10 @@ constexpr const char* kBoard = "tab5";  // the asset name's board part
 constexpr int kTimeoutMs = 20000;
 constexpr uint32_t kFirstCheckDelayMs = 20000;  // after joining Wi-Fi
 constexpr uint32_t kCheckIntervalMs = 24UL * 3600UL * 1000UL;
+// A failed scheduled check (Wi-Fi often hiccups right after joining) is
+// retried this often, a few times, before waiting for the daily one.
+constexpr uint32_t kRetryMs = 5UL * 60UL * 1000UL;
+constexpr int kMaxRetries = 6;
 constexpr uint32_t kValidAfterMs = 30000;
 constexpr int kMaxRedirects = 5;
 constexpr const char* kUserAgent = "philo-dashboard-ota/" PHILO_VERSION;
@@ -39,6 +43,7 @@ SemaphoreHandle_t gMtx = nullptr;
 Status gSt;
 bool gBusy = false;
 bool gAutoTried = false;  // one automatic install per release found
+bool gCheckFailed = false;  // the last check failed; the scheduler retries
 
 template <class F>
 void locked(F f) {
@@ -183,9 +188,11 @@ void doCheck() {
   std::string tag, err;
   if (!fetchLatestTag(tag, err)) {
     Serial.printf("[ota] check failed: %s\n", err.c_str());
+    locked([] { gCheckFailed = true; });
     setState(State::Failed, err);
     return;
   }
+  locked([] { gCheckFailed = false; });
   const bool newer = philo::ota::compareVersions(PHILO_VERSION, tag.c_str()) < 0;
   locked([&] {
     if (gSt.latest != tag) gAutoTried = false;
@@ -335,6 +342,8 @@ void scheduler(void*) {
   const uint32_t bootMs = millis();
   bool validMarked = false, wasConnected = false;
   uint32_t nextCheckMs = 0;
+  int retries = 0;
+  bool checking = false;  // a check this task started is running
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(1000));
     const uint32_t now = millis();
@@ -349,14 +358,24 @@ void scheduler(void*) {
     const bool connected = net::connected();
     if (connected && !wasConnected) nextCheckMs = now + kFirstCheckDelayMs;
     wasConnected = connected;
-    bool busy = false, autoGo = false;
+    bool busy = false, autoGo = false, failed = false;
     locked([&] {
       busy = gBusy;
+      failed = gCheckFailed;
       if (!busy && app::cfg().autoUpdate && !gAutoTried && gSt.state == State::Available) {
         gAutoTried = true;
         autoGo = true;
       }
     });
+    if (checking && !busy) {
+      checking = false;
+      if (failed && retries < kMaxRetries) {
+        ++retries;
+        nextCheckMs = now + kRetryMs;
+      } else {
+        retries = 0;
+      }
+    }
     if (!connected || busy) continue;
     if (autoGo) {
       Serial.println("[ota] installing automatically");
@@ -365,7 +384,7 @@ void scheduler(void*) {
     }
     if (!nextCheckMs || int32_t(now - nextCheckMs) < 0) continue;
     nextCheckMs = now + kCheckIntervalMs;
-    start(false);
+    checking = start(false);
   }
 }
 
