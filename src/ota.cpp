@@ -305,6 +305,7 @@ bool doInstall(std::string& err) {
 }
 
 void worker(void* arg) {
+  std::unique_lock<std::mutex> tls(net::tlsLock());
   if (arg) {
     setState(State::Installing);
     std::string err;
@@ -318,6 +319,7 @@ void worker(void* arg) {
   } else {
     doCheck();
   }
+  tls.unlock();  // vTaskDelete skips destructors
   locked([] { gBusy = false; });
   vTaskDelete(nullptr);
 }

@@ -53,7 +53,9 @@ struct Snapshot {
 };
 
 class Feed;
-// The fetch lasts as long as some widget holds its handle.
+// The fetch lasts as long as some widget holds its handle; after the last one
+// lets go the feed and its data are kept a few minutes (not fetched), so a UI
+// rebuild such as a rotation shows them again without a new fetch.
 using Handle = std::shared_ptr<Feed>;
 
 struct Reply {

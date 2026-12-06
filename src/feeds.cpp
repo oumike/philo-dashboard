@@ -27,6 +27,7 @@ class Feed {
   uint32_t nextMs = 0;
   bool due = true;
   int failures = 0;
+  uint32_t idleSinceMs = 0;  // no widget holds it since then; 0 = in use
   Snapshot snap;
 };
 
@@ -35,9 +36,12 @@ namespace {
 constexpr size_t kBodyCap = 256 * 1024;
 constexpr uint32_t kStack = 24 * 1024;  // calendar digests parse in this task
 constexpr const char* kUserAgent = "Mozilla/5.0 (compatible; Philo/" PHILO_VERSION ")";
+// A feed no widget holds is kept (not fetched) this long, so a UI rebuild,
+// such as a rotation, picks its data back up instead of fetching again.
+constexpr uint32_t kKeepIdleMs = 5 * 60 * 1000;
 
 std::mutex mu;
-std::vector<std::weak_ptr<Feed>> feeds;
+std::vector<std::shared_ptr<Feed>> feeds;
 TaskHandle_t task = nullptr;
 
 // The body grows in a malloc'd buffer (PSRAM on the Tab5); a bad_alloc can't
@@ -112,7 +116,9 @@ Reply perform(const Call& c, size_t maxBytes) {
   esp_http_client_set_header(h, "Accept", "application/json, text/plain, */*");
   for (auto& [k, v] : c.headers) esp_http_client_set_header(h, k.c_str(), v.c_str());
   if (!c.body.empty()) esp_http_client_set_post_field(h, c.body.data(), int(c.body.size()));
+  std::unique_lock<std::mutex> tls(net::tlsLock());
   const esp_err_t err = esp_http_client_perform(h);
+  tls.unlock();
   r.status = err == ESP_OK ? esp_http_client_get_status_code(h) : 0;
   esp_http_client_cleanup(h);
 
@@ -170,12 +176,18 @@ std::shared_ptr<Feed> next(uint32_t now, uint32_t& waitMs) {
   waitMs = 60000;
   std::shared_ptr<Feed> pick;
   for (auto it = feeds.begin(); it != feeds.end();) {
-    auto f = it->lock();
-    if (!f) {
-      it = feeds.erase(it);
+    if (it->use_count() == 1) {  // only this list holds it
+      Feed& idle = **it;
+      if (!idle.idleSinceMs) idle.idleSinceMs = now | 1;
+      if (now - idle.idleSinceMs > kKeepIdleMs)
+        it = feeds.erase(it);
+      else
+        ++it;
       continue;
     }
+    auto f = *it;
     ++it;
+    f->idleSinceMs = 0;
     const int32_t left = f->due ? 0 : int32_t(f->nextMs - now);
     if (left <= 0) {
       if (!pick) pick = f;
@@ -240,9 +252,9 @@ Handle subscribe(const Request& r) {
   Handle h;
   {
     std::lock_guard<std::mutex> l(mu);
-    for (auto& w : feeds) {
-      auto f = w.lock();
-      if (f && f->key == key) {
+    for (auto& f : feeds) {
+      if (f->key == key) {
+        f->idleSinceMs = 0;
         if (every < f->everySec) {
           f->everySec = every;
           if (!f->failures) f->due = true;
@@ -266,8 +278,8 @@ Handle subscribe(const Request& r) {
 void refresh(const std::string& prefix) {
   {
     std::lock_guard<std::mutex> l(mu);
-    for (auto& w : feeds)
-      if (auto f = w.lock(); f && f->key.compare(0, prefix.size(), prefix) == 0) {
+    for (auto& f : feeds)
+      if (f->key.compare(0, prefix.size(), prefix) == 0) {
         f->due = true;
         f->failures = 0;
       }

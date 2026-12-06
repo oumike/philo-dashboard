@@ -5,8 +5,11 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
+#include <mbedtls/platform.h>
 
 #include <algorithm>
+#include <atomic>
 #include <ctime>
 
 #include "store.h"
@@ -25,6 +28,29 @@ uint32_t stateMs = 0;
 bool ap = false, mdnsUp = false, scanBusy = false;
 std::string apPw;
 DNSServer dns;
+std::atomic<int> cachedRssi{0};
+
+// mbedTLS buffers (~40 KB a session) go to PSRAM: when internal RAM runs low,
+// the ESP-Hosted link to the C6 radio stalls for good.
+void* tlsCalloc(size_t n, size_t size) {
+  void* p = heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+
+// WiFi.RSSI() is an RPC to the C6 radio that can block for seconds, so it
+// never runs on the UI thread; this task refreshes a cached value instead.
+void rssiTask(void*) {
+  for (uint32_t n = 0;; ++n) {
+    cachedRssi = state == State::Connected ? WiFi.RSSI() : 0;
+    if (n % 30 == 0)
+      Serial.printf("[mem] internal %u KB free (min %u, largest %u), psram %u KB\n",
+                    unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                    unsigned(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
+                    unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024),
+                    unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
+    vTaskDelay(pdMS_TO_TICKS(10000));
+  }
+}
 
 void startAp() {
   if (ap) return;
@@ -87,12 +113,14 @@ void begin(const std::string& ssid, const std::string& pass, const std::string& 
   tzRule = tz;
   setenv("TZ", tz.c_str(), 1);
   tzset();
+  mbedtls_platform_set_calloc_free(tlsCalloc, free);
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(kHostName);
   WiFi.setAutoReconnect(true);
   apPw = store::apPassword();
   wantSsid = ssid;
   wantPass = pass;
+  xTaskCreate(rssiTask, "rssi", 3072, nullptr, 1, nullptr);
   if (wantSsid.empty())
     startAp();
   else
@@ -155,12 +183,17 @@ bool connected() { return state == State::Connected; }
 bool connecting() { return state == State::Connecting; }
 std::string ip() { return connected() ? WiFi.localIP().toString().c_str() : ""; }
 std::string ssid() { return wantSsid; }
-int rssi() { return connected() ? WiFi.RSSI() : 0; }
+int rssi() { return connected() ? cachedRssi.load() : 0; }
 std::string error() { return lastError; }
 bool apUp() { return ap; }
 std::string apSsid() { return kApName; }
 std::string apPassword() { return apPw; }
 bool timeSet() { return time(nullptr) > 1700000000; }
+
+std::mutex& tlsLock() {
+  static std::mutex m;
+  return m;
+}
 
 void startScan() {
   if (scanBusy) return;

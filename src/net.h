@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,10 @@ std::string apPassword();
 constexpr const char* kApIp = "192.168.4.1";
 
 bool timeSet();
+
+// Held around every outgoing HTTPS request: each TLS session takes ~40 KB of
+// internal RAM, and running several at once starves the C6 radio link.
+std::mutex& tlsLock();
 
 struct Network {
   std::string ssid;

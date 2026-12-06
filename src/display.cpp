@@ -15,7 +15,7 @@ namespace display {
 namespace {
 
 constexpr int NW = board::kNativeW, NH = board::kNativeH;
-constexpr int kBufRows = 80;  // of the longest side, 1280
+constexpr int kBufRows = 48;  // of the longest side, 1280; internal RAM is shared with the Wi-Fi link
 
 lv_display_t* disp = nullptr;
 lv_indev_t* touch = nullptr;
