@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Cuts a release: tests, builds, signs the OTA image, commits VERSION, tags
+# and publishes (scripts/release.sh --release). Manual only: Actions ->
+# Release -> Run workflow. Nothing here fires on a push or a tag.
+#
+# The OTA signing key is the OTA_SIGNING_KEY secret of the `release`
+# environment, whose deployment branch policy allows only main. Never
+# reference that secret from any other job. Pages republishes the flasher
+# with the new release when this finishes (pages.yml).
+#
+# Ported from monster-cyberspace; the branch guard and the key's place
+# outside the checkout follow camillia-mt.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, e.g. 0.2.0'
+        type: string
+        required: true
+
+# One release at a time, and never cancel one mid-publish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Refuse to sign from any other branch
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are signed only from main, not $REF."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure git for the release commit
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache PlatformIO toolchains
+        # Never .pio/: a release must not pick up an object file from an
+        # earlier run.
+        uses: actions/cache@v4
+        with:
+          path: .pio-core
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+
+      - name: Native tests
+        run: pio test -e native
+
+      - name: Install OTA signing key
+        # Outside the checkout, so no `git add` can ever pick it up.
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OTA_SIGNING_KEY:-}" ]; then
+            echo "::error::OTA_SIGNING_KEY is not set on the 'release' environment."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/ota_signing_key.pem"
+          (umask 077 && printf '%s\n' "$OTA_SIGNING_KEY" > "$key")
+          echo "OTA_SIGNING_KEY_FILE=$key" >> "$GITHUB_ENV"
+          openssl ec -in "$key" -noout 2>/dev/null || {
+            echo "::error::OTA_SIGNING_KEY is not a readable EC private key."; exit 1; }
+
+      - name: Verify the key matches the one devices trust
+        # A wrong key still signs consistently, and every device would refuse
+        # the update and need a USB reflash. Catch that here.
+        run: |
+          set -euo pipefail
+          fresh=$(openssl ec -in "$OTA_SIGNING_KEY_FILE" -pubout 2>/dev/null | grep -v -- '-----' | tr -d '\n')
+          baked=$(grep -oE '"[A-Za-z0-9+/=]+' src/ota_signing_pubkey.h | tr -d '"' | tr -d '\n')
+          if [ -z "$fresh" ] || [ "$fresh" != "$baked" ]; then
+            echo "::error::OTA_SIGNING_KEY does not match src/ota_signing_pubkey.h."
+            exit 1
+          fi
+
+      - name: Cut the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Through the environment, so the input can't inject shell.
+          VERSION_IN: ${{ inputs.version }}
+        run: ./scripts/release.sh --release -y --version "$VERSION_IN"
+
+      - name: Archive debug symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-symbols
+          path: dist/*.elf
+          retention-days: 90
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ota_signing_key.pem"

@@ -1,9 +1,24 @@
-# Builds the firmware and publishes site/ (the web flasher) to GitHub Pages.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Publishes site/ (the web flasher) to GitHub Pages with the newest release's
+# firmware. Browsers can't fetch release assets (no CORS), so the images are
+# copied into the site. Until the first release exists it builds main instead.
+#
+# The flasher writes parts, not the whole-flash image, so settings in NVS and
+# LittleFS survive a reflash:
+#   0x2000  bootloader  } sliced from the release's factory image
+#   0x8000  partitions  }
+#   0xe000  otadata     blank: boot the app slot written below, even if an
+#                       OTA update had moved the device to the other slot
+#   0x10000 firmware    the release's -ota.bin
 name: Pages
 
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -17,26 +32,63 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fetch the newest release
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          [ -n "$tag" ] || { echo "No release yet: building main."; exit 0; }
+          mkdir -p rel
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" -D rel \
+            -p "philo-dashboard-tab5-$tag.bin" -p "philo-dashboard-tab5-$tag-ota.bin"
+
       - uses: actions/setup-python@v5
+        if: steps.rel.outputs.tag == ''
         with:
           python-version: "3.12"
       - uses: actions/cache@v4
+        if: steps.rel.outputs.tag == ''
         with:
           path: .pio-core
-          key: pio-${{ hashFiles('platformio.ini') }}
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
       # The pioarduino platform rejects PlatformIO post-releases, so pin it.
-      - run: pip install platformio==6.2.0
-      - run: pio run -e tab5
-      - name: Assemble site
+      - name: Build main
+        if: steps.rel.outputs.tag == ''
         run: |
-          version=$(sed -n 's/.*-DPHILO_VERSION=\\"\(.*\)\\".*/\1/p' platformio.ini)
-          mkdir -p _site/firmware
+          pip install platformio==6.2.0
+          pio run -e tab5
+
+      - name: Assemble site
+        env:
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          set -euo pipefail
+          fw=_site/firmware
+          mkdir -p "$fw"
+          if [ -n "$TAG" ]; then
+            factory="rel/philo-dashboard-tab5-$TAG.bin"
+            dd if="$factory" of="$fw/bootloader.bin" bs=4096 skip=2 count=6 status=none   # 0x2000..0x8000
+            dd if="$factory" of="$fw/partitions.bin" bs=4096 skip=8 count=1 status=none   # 0x8000..0x9000
+            cp "rel/philo-dashboard-tab5-$TAG-ota.bin" "$fw/firmware.bin"
+            version=$TAG
+          else
+            cp .pio/build/tab5/{bootloader,partitions,firmware}.bin "$fw/"
+            version="$(tr -d '[:space:]' < VERSION) (unreleased main)"
+          fi
+          head -c 8192 /dev/zero | tr '\0' '\377' > "$fw/otadata.bin"
           cp site/index.html _site/
-          sed "s/VERSION/${version:-dev}/" site/manifest.json > _site/manifest.json
-          cp .pio/build/tab5/{bootloader,partitions,firmware}.bin _site/firmware/
+          sed "s/\"VERSION\"/\"$version\"/" site/manifest.json > _site/manifest.json
+          ls -l "$fw"
       - uses: actions/upload-pages-artifact@v3
 
   deploy:

@@ -9,6 +9,7 @@
 #include "display.h"
 #include "feeds.h"
 #include "net.h"
+#include "ota.h"
 #include "scripts.h"
 #include "ui/ui.h"
 #include "web.h"
@@ -31,6 +32,7 @@ void setup() {
   net::begin(c.ssid, c.pass, c.tz);
   web::begin();
   feeds::begin();
+  ota::begin();
 }
 
 void loop() {

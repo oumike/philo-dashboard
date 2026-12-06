@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #if defined(BOARD_TAB5)
 
 #include "hal/tab5/touch_gt911.h"

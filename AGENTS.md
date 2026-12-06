@@ -9,3 +9,5 @@ Philo is a desktop-dashboard firmware for the M5Stack Tab5 (ESP32-P4, LVGL 9, Pl
 - Lua: `lib/lua` is stock Lua 5.4.7, compiled as C++ by `lib/luaw/src/lua_onefile.cpp`. Include `lua.h`/`lauxlib.h`, never `lua.hpp`. One suite: `pio test -e native -f test_luaw`.
 - Look: pastel blue/green, full background images, dark text, with a night mode. No cyberpunk or neon.
 - In LVGL event handlers, defer anything that deletes objects via `ui::later()`.
+- Version: `VERSION` (injected as `PHILO_VERSION` by `tools/set_app_version.py`). Releases only through the Release workflow; never commit `*.pem` keys. OTA lives in `src/ota.cpp`, its portable parts in `lib/core/src/ota_logic.cpp`.
+- PRs: sign off commits, SPDX headers on new files; check with `python3 tools/pr_guidelines.py origin/main HEAD` (see CONTRIBUTING.md).

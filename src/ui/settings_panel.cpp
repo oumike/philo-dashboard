@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Hold anywhere on the dashboard: Wi-Fi, where the web config is, look,
-// backups, restart.
+// backups, firmware updates, restart.
 #include <Arduino.h>
 
 #include "app.h"
@@ -8,6 +8,7 @@
 #include "board.h"
 #include "display.h"
 #include "net.h"
+#include "ota.h"
 #include "rotation.h"
 #include "ui/common.h"
 #include "ui/screens.h"
@@ -41,6 +42,32 @@ lv_obj_t* buttonRow(lv_obj_t* parent) {
 
 std::string rotationText(int r) {
   return r == philo::kRotationAuto ? "Auto (tilt)" : philo::rot::label(r);
+}
+
+std::string otaText() {
+  const ota::Status st = ota::status();
+  if (!st.supported) return "Not possible with this flash layout";
+  switch (st.state) {
+    case ota::State::Checking: return "Checking...";
+    case ota::State::UpToDate: return "Up to date";
+    case ota::State::Available: return st.latest + " is available";
+    case ota::State::Installing: {
+      const int p = ota::percent(st);
+      return "Installing " + st.latest + (p >= 0 ? ": " + std::to_string(p) + "%" : "...");
+    }
+    case ota::State::Done: return "Installed " + st.latest + ", restarting...";
+    case ota::State::Failed: return "Failed: " + st.error;
+    case ota::State::Idle: break;
+  }
+  return net::connected() ? "Not checked yet" : "Needs Wi-Fi";
+}
+
+void toggleAutoUpdate() {
+  philo::Config c = app::cfg();
+  c.autoUpdate = !c.autoUpdate;
+  app::apply(c);
+  toast(c.autoUpdate ? "Updates install automatically" : "Updates install only when you say");
+  later(open);  // redraw the button labels
 }
 
 void setTheme(philo::Theme t) {
@@ -109,6 +136,39 @@ void open() {
   button(rot, ("Rotation: " + rotationText(app::cfg().rotation)).c_str(), [] {
     const int r = app::cfg().rotation;
     app::setRotation(r == 3 ? philo::kRotationAuto : r + 1);
+  });
+
+  label(c, &lv_font_montserrat_24, color::dim(), "Updates");
+  lv_obj_t* upd = line(c, "Status", otaText());
+  lv_obj_t* updText = lv_obj_get_child(upd, 1);
+  lv_obj_t* updRow = buttonRow(c);
+  button(updRow, LV_SYMBOL_REFRESH "  Check now", [] {
+    if (!ota::startCheck()) toast(net::connected() ? "Busy, try again shortly" : "Needs Wi-Fi", true);
+  });
+  lv_obj_t* install = button(updRow, LV_SYMBOL_DOWNLOAD "  Install", [] {
+    if (ota::startInstall())
+      toast("Installing: the dashboard restarts when done");
+    else
+      toast("Check for an update first", true);
+  }, color::accent());
+  button(updRow, app::cfg().autoUpdate ? "Auto install: on" : "Auto install: off", toggleAutoUpdate);
+  struct Live {
+    lv_obj_t* text;
+    lv_obj_t* install;
+  };
+  auto refresh = [](lv_timer_t* t) {
+    const Live* l = static_cast<Live*>(lv_timer_get_user_data(t));
+    lv_label_set_text(l->text, otaText().c_str());
+    if (ota::status().state == ota::State::Available)
+      lv_obj_remove_flag(l->install, LV_OBJ_FLAG_HIDDEN);
+    else
+      lv_obj_add_flag(l->install, LV_OBJ_FLAG_HIDDEN);
+  };
+  lv_timer_t* tm = lv_timer_create(refresh, 500, new Live{updText, install});
+  refresh(tm);
+  onDelete(updText, [tm] {
+    delete static_cast<Live*>(lv_timer_get_user_data(tm));
+    lv_timer_delete(tm);
   });
 
   label(c, &lv_font_montserrat_24, color::dim(), "Device");

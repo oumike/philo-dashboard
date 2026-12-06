@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds from a CLEAN CHECKOUT on every push to main and every pull request.
+# A local build reuses .pio caches and can see untracked files, so it can't
+# catch an uncommitted header; this can. It is a breakage check, not a
+# release: releases come only from release.yml. Modelled on camillia-mt and
+# monster-cyberspace.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'site/**'
+      - '.gitignore'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The CONTRIBUTING.md rules a machine can check. Pull requests only: pushes
+  # to main come from the maintainer and release automation.
+  guidelines:
+    name: Contribution guidelines
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check the pull request against CONTRIBUTING.md
+        run: >
+          python3 tools/pr_guidelines.py
+          ${{ github.event.pull_request.base.sha }}
+          ${{ github.event.pull_request.head.sha }}
+
+  build:
+    name: Tests and firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Cache PlatformIO toolchains
+        # Only .pio-core (platformio.ini's core_dir); never build output.
+        uses: actions/cache@v4
+        with:
+          path: .pio-core
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+      # The pioarduino platform rejects PlatformIO post-releases, so pin it.
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+      - name: Native tests
+        run: pio test -e native
+      - name: Firmware
+        run: pio run -e tab5
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: philo-dashboard-tab5-${{ github.sha }}
+          path: |
+            .pio/build/tab5/firmware.factory.bin
+            .pio/build/tab5/firmware.bin
+          retention-days: 14

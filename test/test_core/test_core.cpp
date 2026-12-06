@@ -8,6 +8,7 @@
 #include "feed_data.h"
 #include "widget_types.h"
 #include "layout.h"
+#include "ota_logic.h"
 #include "pairing.h"
 
 using namespace philo;
@@ -115,6 +116,10 @@ void test_config_json_rejects_bad_input_untouched() {
   Config back = defaultConfig();
   TEST_ASSERT_TRUE(fromJson(toJson(c, false), back, err));
   TEST_ASSERT_EQUAL(35, back.bgOpacity);
+  TEST_ASSERT_FALSE(fromJson(R"({"autoUpdate":"yes"})", c, err));
+  TEST_ASSERT_TRUE(fromJson(R"({"autoUpdate":true})", c, err));
+  TEST_ASSERT_TRUE(fromJson(toJson(c, false), back, err));
+  TEST_ASSERT_TRUE(back.autoUpdate);
 }
 
 void test_config_json_spots_and_page_limit() {
@@ -347,6 +352,29 @@ void test_github_parse() {
   TEST_ASSERT_EQUAL_STRING("Rate limited", err.c_str());
 }
 
+void test_ota_versions() {
+  TEST_ASSERT_EQUAL(0, ota::compareVersions("0.1.0", "v0.1.0"));
+  TEST_ASSERT_EQUAL(-1, ota::compareVersions("0.1.0", "v0.1.1"));
+  TEST_ASSERT_EQUAL(-1, ota::compareVersions("0.9.9", "v0.10.0"));
+  TEST_ASSERT_EQUAL(1, ota::compareVersions("1.0.0", "v0.99.99"));
+  TEST_ASSERT_EQUAL(0, ota::compareVersions("0.2", "v0.2.0"));
+  // Build metadata and prerelease tails never make a build look newer.
+  TEST_ASSERT_EQUAL(0, ota::compareVersions("0.2.0+abc", "v0.2.0"));
+  TEST_ASSERT_EQUAL(0, ota::compareVersions("0.2.0-dev.3", "v0.2.0"));
+}
+
+void test_ota_tag_and_assets() {
+  TEST_ASSERT_EQUAL_STRING("v1.2.3",
+      ota::tagFromLocation("https://github.com/oumike/philo-dashboard/releases/tag/v1.2.3").c_str());
+  TEST_ASSERT_EQUAL_STRING("", ota::tagFromLocation("https://github.com/oumike/philo-dashboard/releases").c_str());
+  TEST_ASSERT_EQUAL_STRING("", ota::tagFromLocation(".../releases/tag/v1.2.3-alpha.1").c_str());
+  TEST_ASSERT_EQUAL_STRING("", ota::tagFromLocation(".../releases/tag/v1.2").c_str());
+  TEST_ASSERT_EQUAL_STRING("", ota::tagFromLocation(".../releases/tag/v1.2.3/../x").c_str());
+  TEST_ASSERT_EQUAL_STRING(
+      "https://github.com/oumike/philo-dashboard/releases/download/v1.2.3/philo-dashboard-tab5-v1.2.3-ota.bin",
+      ota::assetUrl("tab5", "v1.2.3").c_str());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_mixed_page_fits_one_screen);
@@ -370,5 +398,7 @@ int main() {
   RUN_TEST(test_forecast_parse);
   RUN_TEST(test_quote_parse);
   RUN_TEST(test_github_parse);
+  RUN_TEST(test_ota_versions);
+  RUN_TEST(test_ota_tag_and_assets);
   return UNITY_END();
 }

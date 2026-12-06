@@ -12,12 +12,13 @@
   works.
 - [ ] **Web flasher**: flash a Tab5 from the GitHub Pages site once, and check
   that saved settings survive an update.
+- [ ] **Updates over Wi-Fi**: cut the first release, then a second one, and
+  install it from the device and from the web config. Check the progress
+  display, that settings survive, and that a broken image rolls back.
 
 ## Features
 
 - [ ] More than two pages (two is a limit for now).
-- [ ] Updates over Wi-Fi (OTA) from the web config or GitHub releases;
-  today it is USB only.
 - [ ] Backups: optionally include Lua widgets, background pictures and
   calendar accounts. All three are kept on the device but left out. Accounts
   hold passwords and tokens, so they would need encrypting.
@@ -30,8 +31,6 @@
 
 ## Project
 
-- [ ] Versioning and releases: the version is fixed at `0.1.0` in
-  `platformio.ini`. Tag releases and attach the binaries.
-- [ ] CI: run `pio test -e native` on every push, as well as the firmware
-  build the Pages workflow already does.
+- [ ] Cut the first release (Actions -> Release). Until then OTA finds
+  nothing and the web flasher serves a build of `main`.
 - [ ] Screenshots or photos in the README and on the Pages site.

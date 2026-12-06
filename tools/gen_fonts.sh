@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Regenerates the large numeric fonts (clock, temperatures) from
 # tools/Montserrat-Medium.ttf (from LVGL's scripts/built_in_font, OFL).
 # Needs node; run from the project root.

@@ -52,6 +52,7 @@ struct Config {
   int cycleSec = 0;              // page auto-advance; 0 off
   int bgOpacity = 100;           // percent the background picture shows over the plain day/night colour
   std::string tz = "EST5EDT,M3.2.0,M11.1.0";  // POSIX TZ
+  bool autoUpdate = false;       // install new releases on its own (ota.h)
   std::string ssid, pass;
   std::vector<PageCfg> pages;
 };

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Build, flash and open the serial monitor (as monster-cyberspace's script).
 # Run with --help for the options.
 set -euo pipefail

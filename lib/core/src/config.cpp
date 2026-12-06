@@ -127,6 +127,7 @@ std::string toJson(const Config& c, bool secrets) {
   d["cycle"] = c.cycleSec;
   d["bgOpacity"] = c.bgOpacity;
   d["tz"] = c.tz;
+  d["autoUpdate"] = c.autoUpdate;
   JsonObject w = d["wifi"].to<JsonObject>();
   w["ssid"] = c.ssid;
   if (secrets)
@@ -165,6 +166,14 @@ bool fromJson(std::string_view json, Config& out, std::string& err) {
       !intField(d["cycle"], "cycle", 0, 3600, c.cycleSec, err) ||
       !intField(d["bgOpacity"], "bgOpacity", 0, 100, c.bgOpacity, err) || !textField(d["tz"], "tz", c.tz, err))
     return false;
+  JsonVariantConst autoUpdate = d["autoUpdate"];
+  if (!autoUpdate.isNull()) {
+    if (!autoUpdate.is<bool>()) {
+      err = "autoUpdate must be true or false";
+      return false;
+    }
+    c.autoUpdate = autoUpdate.as<bool>();
+  }
   JsonVariantConst theme = d["theme"];
   if (!theme.isNull() && (!theme.is<const char*>() || !themeFromName(theme.as<const char*>(), c.theme))) {
     err = "theme must be day, night or auto";

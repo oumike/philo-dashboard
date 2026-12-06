@@ -8,6 +8,7 @@
       "parts": [
         { "path": "firmware/bootloader.bin", "offset": 8192 },
         { "path": "firmware/partitions.bin", "offset": 32768 },
+        { "path": "firmware/otadata.bin", "offset": 57344 },
         { "path": "firmware/firmware.bin", "offset": 65536 }
       ]
     }

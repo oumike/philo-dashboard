@@ -164,7 +164,14 @@ textarea{font:inherit;color:var(--text);background:var(--field);border:1px solid
 <section data-panel="device" class="hidden"><div class="card">
  <div id="status" class="list"></div><br>
  <div class="row"><button id="reboot">Restart</button><button id="logout">Sign out this browser</button></div>
-</div></section>
+</div>
+<div class="card"><h2>Firmware updates</h2>
+ <p class="muted">Signed releases from <a href="https://github.com/oumike/philo-dashboard/releases" target="_blank" rel="noopener">GitHub</a>. Your settings are kept.</p>
+ <p id="otaNow"></p>
+ <div class="row"><button id="otaCheck">Check for updates</button><button id="otaInstall" class="hidden">Install</button></div>
+ <label style="margin-top:10px"><input type="checkbox" id="otaAuto" style="width:auto"> Install updates automatically</label>
+ <p id="otaMsg"></p></div>
+</section>
 </div>
 </main>
 <script>
@@ -210,7 +217,7 @@ function paired(t){token=t;localStorage.setItem('philoToken',t);start()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('[data-panel]').forEach(p=>p.classList.toggle('hidden',p.dataset.panel!==b.dataset.tab));
- if(b.dataset.tab==='device')loadStatus();if(b.dataset.tab==='backup')loadSd();if(b.dataset.tab==='wifi')loadStatus();
+ if(b.dataset.tab==='device'){loadStatus();loadOta()}if(b.dataset.tab==='backup')loadSd();if(b.dataset.tab==='wifi')loadStatus();
 });
 
 // ---- layout ----
@@ -603,6 +610,33 @@ async function loadStatus(){
   const box=$('#status');box.innerHTML='';rows.forEach(([k,v])=>box.append(el('div',{},el('span',{class:'muted'},k),el('span',{},v))));
  }catch(e){}
 }
+let otaT=0;
+async function loadOta(){
+ clearTimeout(otaT);
+ try{const o=await jsonOf(await api('/api/ota'));
+  const busy=o.state==='checking'||o.state==='installing'||o.state==='done';
+  const T={idle:'Running v'+o.version+'.','up-to-date':'Running v'+o.version+', the newest release.',
+   checking:'Checking...',available:'Running v'+o.version+'. '+o.latest+' is available.',
+   installing:'Installing '+o.latest+(o.percent>=0?': '+o.percent+'%':'...'),
+   done:'Installed '+o.latest+'. Restarting...',failed:'Running v'+o.version+'. '+(o.error||'Update failed')+'.'};
+  let t=T[o.state]||o.state;
+  if(!o.supported)t='Updates are not possible with this flash layout. Use the web flasher once.';
+  else if(!o.online&&!busy)t+=' Not on Wi-Fi.';
+  msg($('#otaNow'),t,o.state==='failed'||!o.supported);
+  $('#otaCheck').disabled=busy||!o.supported||!o.online;
+  $('#otaInstall').classList.toggle('hidden',o.state!=='available');
+  $('#otaInstall').textContent='Install '+o.latest;
+  $('#otaAuto').checked=o.autoUpdate;
+  if(busy)otaT=setTimeout(loadOta,o.state==='done'?8000:1000);
+ }catch(e){msg($('#otaNow'),e.message,1)}
+}
+$('#otaCheck').onclick=async()=>{try{await jsonOf(await api('/api/ota/check',{method:'POST'}));msg($('#otaMsg'),'');loadOta()}catch(e){msg($('#otaMsg'),e.message,1)}};
+$('#otaInstall').onclick=async()=>{
+ if(!confirm('Install '+$('#otaInstall').textContent.slice(8)+'? The dashboard restarts when it is done.'))return;
+ try{await jsonOf(await api('/api/ota/install',{method:'POST'}));msg($('#otaMsg'),'');loadOta()}catch(e){msg($('#otaMsg'),e.message,1)}};
+$('#otaAuto').onchange=async e=>{
+ try{const c=await jsonOf(await api('/api/config',{json:{autoUpdate:e.target.checked}}));cfg.autoUpdate=c.autoUpdate;msg($('#otaMsg'),'Saved','')}
+ catch(x){e.target.checked=!e.target.checked;msg($('#otaMsg'),x.message,1)}};
 $('#reboot').onclick=async()=>{if(confirm('Restart the dashboard?'))await api('/api/reboot',{method:'POST'})};
 $('#logout').onclick=async()=>{await api('/api/logout',{method:'POST'}).catch(()=>{});token='';localStorage.removeItem('philoToken');showPair()};
 window.onbeforeunload=()=>dirty?'Unsaved layout':undefined;

@@ -17,12 +17,13 @@ A desktop dashboard for the **M5Stack Tab5**: a grid of widgets you arrange from
 
   Accounts and their passwords/tokens stay on the device and are not in backups.
 - **Lua widgets**: write your own widgets in Lua in the browser, with web fetches and JSON. See [docs/WIDGETS.md](docs/WIDGETS.md#lua-widgets).
+- **Updates over Wi-Fi**: the device checks GitHub for a new release after joining Wi-Fi and then daily. Install it from device settings (Updates) or the web config's Device tab, or turn on automatic installs. Images are signed and checked before they boot, a release that fails to start rolls back, and settings are kept.
 - **Backup/restore**: download/upload from the web, or save/restore to the SD card from the device or the web.
 - Long-press the dashboard to open device settings.
 
 ## Install
 
-Flash from the browser (Chrome or Edge) at **https://oumike.github.io/philo-dashboard/**. It is built from `main` by `.github/workflows/pages.yml` and keeps your settings when updating.
+Flash from the browser (Chrome or Edge) at **https://oumike.github.io/philo-dashboard/**. It serves the newest [release](https://github.com/oumike/philo-dashboard/releases) (or a build of `main` before the first one) and keeps your settings. After that, updates come over Wi-Fi.
 
 ## Build
 
@@ -40,4 +41,30 @@ By hand: `pio run -e tab5`, `pio test -e native`, `pio run -e tab5 -t upload`.
 
 See [docs/WIDGETS.md](docs/WIDGETS.md). Each widget is one self-registering C++ file, or a Lua script uploaded from the web config.
 
-Open work is listed in [TODO.md](TODO.md).
+## Releases
+
+The version lives in `VERSION`. Releases are cut with the **Release** workflow
+(Actions -> Release -> Run workflow), which runs `scripts/release.sh --release`:
+it tests, builds, signs the over-the-air image with the `OTA_SIGNING_KEY`
+secret, tags and publishes. `scripts/release.sh --dist-only` builds the same
+images into `dist/` locally. Every push and pull request is built by
+`.github/workflows/build.yml`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Open work is listed in [TODO.md](TODO.md).
+
+## License
+
+Philo is free software under the [GNU General Public License v3.0 or later](LICENSE).
+
+### Acknowledgments
+
+- [LVGL](https://lvgl.io) (MIT)
+- [ArduinoJson](https://arduinojson.org) (MIT)
+- [Lua](https://www.lua.org) 5.4 (MIT), in `lib/lua`
+- [Montserrat](https://github.com/JulietaUla/Montserrat) font (SIL OFL 1.1)
+- [pioarduino](https://github.com/pioarduino/platform-espressif32) / Arduino-ESP32 and ESP-IDF (Apache-2.0)
+- [ESP Web Tools](https://esphome.github.io/esp-web-tools/) for the web flasher (Apache-2.0)
+- [Open-Meteo](https://open-meteo.com) weather data (CC BY 4.0)
+- Over-the-air updates and the release tooling follow [monster-cyberspace](https://github.com/oumike/monster-cyberspace) and [camillia-mt](https://github.com/oumike/camillia-mt)

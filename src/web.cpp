@@ -15,6 +15,7 @@
 #include "display.h"
 #include "layout.h"
 #include "net.h"
+#include "ota.h"
 #include "scripts.h"
 #include "store.h"
 #include "ui/ui.h"
@@ -274,6 +275,39 @@ void reboot() {
   if (!authed()) return;
   sendOk();
   app::restartSoon(1000);
+}
+
+// ---- firmware updates (ota.h) ----
+
+void otaStatus() {
+  if (!authed()) return;
+  const ota::Status st = ota::status();
+  JsonDocument d;
+  d["version"] = PHILO_VERSION;
+  d["state"] = ota::stateName(st.state);
+  d["latest"] = st.latest;
+  d["error"] = st.error;
+  d["percent"] = ota::percent(st);
+  d["supported"] = st.supported;
+  d["online"] = net::connected();
+  d["autoUpdate"] = app::cfg().autoUpdate;
+  sendJson(200, d);
+}
+
+void otaCheck() {
+  if (!authed()) return;
+  if (ota::startCheck())
+    sendOk();
+  else
+    sendError(409, net::connected() ? "Busy, or updates are not possible on this device" : "Not on Wi-Fi");
+}
+
+void otaInstall() {
+  if (!authed()) return;
+  if (ota::startInstall())
+    sendOk();
+  else
+    sendError(409, "Check for an update first");
 }
 
 // ---- backups ----
@@ -571,6 +605,9 @@ void begin() {
   server.on("/api/status", HTTP_GET, status);
   server.on("/api/wifi/scan", HTTP_GET, wifiScan);
   server.on("/api/reboot", HTTP_POST, reboot);
+  server.on("/api/ota", HTTP_GET, otaStatus);
+  server.on("/api/ota/check", HTTP_POST, otaCheck);
+  server.on("/api/ota/install", HTTP_POST, otaInstall);
   server.on("/api/backup", HTTP_GET, downloadBackup);
   server.on("/api/restore", HTTP_POST, restoreUpload);
   server.on("/api/backup/sd", HTTP_GET, sdList);

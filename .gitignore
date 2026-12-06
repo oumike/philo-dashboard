@@ -1,3 +1,8 @@
 .pio/
 .pio-core/
 .DS_Store
+._*
+
+# Release signing key: never commit it (see CONTRIBUTING.md, Releases).
+*.pem
+dist/
