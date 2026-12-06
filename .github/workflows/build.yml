@@ -69,6 +69,11 @@ jobs:
       - name: Native tests
         run: pio test -e native
       - name: Firmware
+        # Philo's own sign-in clients; empty (own client needed) on fork PRs.
+        env:
+          PHILO_GOOGLE_CLIENT_ID: ${{ secrets.PHILO_GOOGLE_CLIENT_ID }}
+          PHILO_GOOGLE_CLIENT_SECRET: ${{ secrets.PHILO_GOOGLE_CLIENT_SECRET }}
+          PHILO_MS_CLIENT_ID: ${{ secrets.PHILO_MS_CLIENT_ID }}
         run: pio run -e tab5
       - name: Upload firmware
         uses: actions/upload-artifact@v4

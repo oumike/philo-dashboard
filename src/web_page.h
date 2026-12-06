@@ -710,7 +710,7 @@ $('#logout').onclick=async()=>{await api('/api/logout',{method:'POST'}).catch(()
 window.onbeforeunload=()=>dirty?'Unsaved layout':undefined;
 
 // ---- calendar accounts ----
-let calAccounts=[],signT=0;
+let calAccounts=[],calBuiltIn={},signT=0;
 const GOOGLE_HELP=`Google needs your own (free) sign-in client:<ol>
 <li>At <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> make a project and enable the <b>Google Calendar API</b>.</li>
 <li>Set up the <b>OAuth consent screen</b> (Google Auth Platform): External, and add your Google account as a test user.
@@ -742,7 +742,7 @@ async function calList(id){
   return d.busy?{error:'No answer yet. Try again.'}:d}catch(e){return {error:e.message}}
 }
 async function loadCal(){
- try{calAccounts=(await jsonOf(await api('/api/calendars'))).accounts}catch(e){return}
+ try{const d=await jsonOf(await api('/api/calendars'));calAccounts=d.accounts;calBuiltIn=d.builtIn||{}}catch(e){return}
  const box=$('#calAccts');box.innerHTML='';
  if(!calAccounts.length)box.append(el('p',{class:'muted'},'No accounts yet.'));
  calAccounts.forEach(a=>{
@@ -770,16 +770,26 @@ function editAccount(a){
   f[k]=i;return el('label',{},el('span',{},label),i)};
  const draw=()=>{
   const K=CAL_KINDS.find(k=>k[0]===kind);form.innerHTML='';
-  const help=el('div',{class:'help muted'});help.innerHTML=K[4];form.append(help);
+  const help=el('div',{class:'help muted'});help.innerHTML=K[4];
+  const own=K[2]!=='caldav'&&calBuiltIn[K[2]];
+  if(!own)form.append(help);
   form.append(input('name','Name',{maxlength:40}));f.name.value=a?a.name:K[1];
   if(K[2]==='caldav'){
    form.append(input('server','Server address'),input('user','User name'),
     input('pass','Password',{type:'password',placeholder:a&&a.hasPassword?'(unchanged)':'App password'}));
    f.server.value=a?a.server:K[3];f.user.value=a?a.user:'';
   }else{
-   form.append(input('clientId','Client ID'));f.clientId.value=a?a.clientId:'';
-   if(K[2]==='google'){form.append(input('clientSecret','Client secret',{type:'password',placeholder:a&&a.hasSecret?'(unchanged)':''}))}
-   else{form.append(input('tenant','Tenant',{placeholder:'common'}));f.tenant.value=a?a.tenant:'common'}
+   // With Philo's own client built in, the account just signs in; a client
+   // of its own is optional.
+   let to=form;
+   if(own){
+    form.append(el('p',{},'Save, then sign in with your '+(K[2]==='google'?'Google':'Microsoft')+' account. Nothing to set up.'));
+    to=el('details',{},el('summary',{class:'muted'},'Use your own sign-in client (advanced)'),help);
+    if(a&&a.clientId)to.open=true;form.append(to);
+   }
+   to.append(input('clientId','Client ID',own?{placeholder:'Philo\'s own'}:{}));f.clientId.value=a?a.clientId:'';
+   if(K[2]==='google'){to.append(input('clientSecret','Client secret',{type:'password',placeholder:a&&a.hasSecret?'(unchanged)':''}))}
+   else{to.append(input('tenant','Tenant',{placeholder:'common'}));f.tenant.value=a?a.tenant:'common'}
   }
  };
  if(!a)body.append(el('label',{},el('span',{},'Service'),sel(CAL_KINDS.map(k=>[k[0],k[1]]),kind,e=>{kind=e.target.value;draw()})));

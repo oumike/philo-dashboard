@@ -26,6 +26,19 @@ constexpr size_t kMaxEvents = 200;
 constexpr uint32_t kEverySec = 15 * 60;
 constexpr size_t kMaxAccounts = 8;
 
+// Philo's own sign-in clients, from the build (tools/set_app_version.py reads
+// them from the environment; CI from repository secrets). An account with no
+// client ID of its own uses these.
+#ifndef PHILO_GOOGLE_CLIENT_ID
+#define PHILO_GOOGLE_CLIENT_ID ""
+#endif
+#ifndef PHILO_GOOGLE_CLIENT_SECRET
+#define PHILO_GOOGLE_CLIENT_SECRET ""
+#endif
+#ifndef PHILO_MS_CLIENT_ID
+#define PHILO_MS_CLIENT_ID ""
+#endif
+
 struct Account {
   std::string id, kind, name;
   std::string server, user, pass;              // caldav
@@ -190,6 +203,15 @@ feeds::Reply http(const std::string& method, const std::string& url, const std::
   return feeds::request(c, max);
 }
 
+std::string idOf(const Account& a) {
+  if (!a.clientId.empty()) return a.clientId;
+  return a.kind == "google" ? PHILO_GOOGLE_CLIENT_ID : a.kind == "microsoft" ? PHILO_MS_CLIENT_ID : "";
+}
+
+std::string secretOf(const Account& a) {
+  return a.clientId.empty() && a.kind == "google" ? PHILO_GOOGLE_CLIENT_SECRET : a.clientSecret;
+}
+
 Provider providerOf(const std::string& kind) { return kind == "google" ? Provider::Google : Provider::Microsoft; }
 
 // Stores a token reply. Caller holds mu.
@@ -226,7 +248,7 @@ bool accessToken(const std::string& id, std::string& tok, std::string& err) {
     copy = *a;
   }
   const Provider p = providerOf(copy.kind);
-  feeds::Reply r = http("POST", tokenUrl(p, copy.tenant), refreshBody(p, copy.clientId, copy.clientSecret, copy.refresh), kForm);
+  feeds::Reply r = http("POST", tokenUrl(p, copy.tenant), refreshBody(p, idOf(copy), secretOf(copy), copy.refresh), kForm);
   Token t;
   bool pending = false, slow = false;
   if (!r.status) {
@@ -308,7 +330,7 @@ void pollMicrosoft(std::string id, uint32_t gen, std::string deviceCode, int int
     return;
   }
   feeds::Reply r = http("POST", tokenUrl(Provider::Microsoft, copy.tenant),
-                        deviceTokenBody(Provider::Microsoft, copy.clientId, "", deviceCode), kForm);
+                        deviceTokenBody(Provider::Microsoft, idOf(copy), "", deviceCode), kForm);
   Token t;
   bool pending = false, slow = false;
   std::string err;
@@ -334,7 +356,7 @@ void startMicrosoft(std::string id, uint32_t gen) {
     copy = *a;
   }
   feeds::Reply r = http("POST", deviceCodeUrl(Provider::Microsoft, copy.tenant),
-                        deviceCodeBody(Provider::Microsoft, copy.clientId), kForm);
+                        deviceCodeBody(Provider::Microsoft, idOf(copy)), kForm);
   DeviceCode dc;
   std::string err;
   if (!r.status) {
@@ -373,7 +395,7 @@ void exchangeGoogle(std::string id, uint32_t gen, std::string code) {
     verifier = signins[id].verifier;
   }
   feeds::Reply r = http("POST", tokenUrl(Provider::Google, ""),
-                        googleCodeBody(copy.clientId, copy.clientSecret, code, verifier), kForm);
+                        googleCodeBody(idOf(copy), secretOf(copy), code, verifier), kForm);
   Token t;
   bool pending, slow;
   std::string err;
@@ -497,6 +519,11 @@ void begin() {
   if (!worker) xTaskCreate(run, "calendars", 16 * 1024, nullptr, 1, &worker);
 }
 
+bool hasBuiltIn(const std::string& kind) {
+  if (kind == "google") return *PHILO_GOOGLE_CLIENT_ID && *PHILO_GOOGLE_CLIENT_SECRET;
+  return kind == "microsoft" && *PHILO_MS_CLIENT_ID;
+}
+
 void toJson(JsonArray out) {
   std::lock_guard<std::mutex> l(mu);
   for (const Account& a : accounts) {
@@ -511,6 +538,7 @@ void toJson(JsonArray out) {
     } else {
       o["clientId"] = a.clientId;
       o["hasSecret"] = !a.clientSecret.empty();
+      o["builtIn"] = a.clientId.empty();
       if (a.kind == "microsoft") o["tenant"] = a.tenant;
       o["signedIn"] = !a.refresh.empty();
       if (!a.problem.empty()) o["problem"] = a.problem;
@@ -561,12 +589,17 @@ bool save(JsonObjectConst in, std::string& id, std::string& err) {
     next.clientId = trimmed(in["clientId"] | "", 200);
     const std::string secret = trimmed(in["clientSecret"] | "", 200);
     if (!secret.empty()) next.clientSecret = secret;
+    if (next.clientId.empty()) next.clientSecret.clear();
     if (next.kind == "microsoft") {
       next.tenant = trimmed(in["tenant"] | "", 64);
-      if (next.tenant.empty()) next.tenant = "common";
+      if (next.tenant.empty() || next.clientId.empty()) next.tenant = "common";
     }
-    if (next.clientId.empty() || (next.kind == "google" && next.clientSecret.empty())) {
+    if (next.clientId.empty() && !hasBuiltIn(next.kind)) {
       err = next.kind == "google" ? "Client ID and client secret are needed" : "Application (client) ID is needed";
+      return false;
+    }
+    if (!next.clientId.empty() && next.kind == "google" && next.clientSecret.empty()) {
+      err = "Client ID and client secret are needed";
       return false;
     }
     credsChanged = next.clientId != a->clientId || next.clientSecret != a->clientSecret || next.tenant != a->tenant;
@@ -623,7 +656,7 @@ bool startSignIn(const std::string& id, const std::string& origin, std::string& 
     while (nonce.find_first_of("-.~_") != std::string::npos);
     s.verifier = randomText(64);
     s.oauthState = googleState(nonce, origin);
-    s.url = googleAuthUrl(a->clientId, pkceChallenge(s.verifier), s.oauthState);
+    s.url = googleAuthUrl(idOf(*a), pkceChallenge(s.verifier), s.oauthState);
     s.state = "browser";
     url = s.url;
     return true;

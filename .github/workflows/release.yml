@@ -105,6 +105,9 @@ jobs:
       - name: Cut the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PHILO_GOOGLE_CLIENT_ID: ${{ secrets.PHILO_GOOGLE_CLIENT_ID }}
+          PHILO_GOOGLE_CLIENT_SECRET: ${{ secrets.PHILO_GOOGLE_CLIENT_SECRET }}
+          PHILO_MS_CLIENT_ID: ${{ secrets.PHILO_MS_CLIENT_ID }}
           # Through the environment, so the input can't inject shell.
           VERSION_IN: ${{ inputs.version }}
         run: ./scripts/release.sh --release -y --version "$VERSION_IN"

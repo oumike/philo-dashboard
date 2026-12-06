@@ -12,8 +12,9 @@ A desktop dashboard for the **M5Stack Tab5**: a grid of widgets you arrange from
 - **Calendar widget**: an agenda (next event at eighth size; a month grid as well at full size) merging up to six calendars, each in its own colour. Sources, added under Layout, Calendar accounts:
   - **iCal link** (Google's secret address, Outlook's published calendar, any `.ics`/`webcal://`): paste it in the widget's options; no account needed.
   - **CalDAV**: iCloud, Fastmail, Yahoo, mailbox.org, Posteo, GMX, Nextcloud and other servers. Most need an app-specific password.
-  - **Google**: create a "Web application" OAuth client in Google Cloud (Calendar API on, consent screen published, or sign-in lasts only 7 days) with the authorized redirect URI `https://oumike.github.io/philo-dashboard/oauth.html`. That page ([site/oauth.html](site/oauth.html)) only hands the sign-in back to the dashboard you started from. Sign in from the web page; if the tab doesn't come back, paste its address into the sign-in window.
-  - **Microsoft 365 / Outlook.com**: register an app in Entra ID with "Allow public client flows" and the `Calendars.Read` permission; sign in with the code the web page shows.
+  - **Google**: add the account and sign in from the web page. Google sends the tab back through [site/oauth.html](site/oauth.html), which only hands the sign-in to the dashboard you started from; if the tab doesn't come back, paste its address into the sign-in window. Read-only; see the [privacy policy](site/privacy.html).
+  - **Microsoft 365 / Outlook.com**: add the account and sign in with the code the web page shows.
+  - Both use Philo's own sign-in clients, built in from repository secrets (see [CONTRIBUTING.md](CONTRIBUTING.md)). Builds without them, or anyone who prefers, can use a client of their own under "Use your own sign-in client" in the account dialog.
 
   Accounts and their passwords/tokens stay on the device and are not in backups.
 - **Lua widgets**: write your own widgets in Lua in the browser, with web fetches and JSON. See [docs/WIDGETS.md](docs/WIDGETS.md#lua-widgets).

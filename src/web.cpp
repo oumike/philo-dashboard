@@ -447,6 +447,8 @@ void calList() {
   if (!authed()) return;
   JsonDocument d;
   calendars::toJson(d["accounts"].to<JsonArray>());
+  d["builtIn"]["google"] = calendars::hasBuiltIn("google");
+  d["builtIn"]["microsoft"] = calendars::hasBuiltIn("microsoft");
   sendJson(200, d);
 }
 

@@ -18,6 +18,9 @@ namespace calendars {
 void begin();  // after scripts::begin (it mounts the file system)
 
 // Accounts for the web page, secrets left out.
+// Whether this build has Philo's own sign-in client for "google" or
+// "microsoft", so accounts don't need one of their own.
+bool hasBuiltIn(const std::string& kind);
 void toJson(JsonArray out);
 // Adds (no "id") or updates an account. Blank secrets keep the stored ones.
 bool save(JsonObjectConst in, std::string& id, std::string& err);

@@ -134,6 +134,34 @@ environment, and only its public half (`src/ota_signing_pubkey.h`) is in the
 repository. Never commit the private key: a device accepts only images signed
 with it, so a leaked key would let anyone push firmware to every Philo.
 
+### Built-in calendar sign-in clients
+
+So users can sign in to Google or Microsoft without registering anything,
+builds carry Philo's own sign-in clients from repository secrets (read by
+`tools/set_app_version.py`; for local builds, a git-ignored
+`oauth_clients.env` with the same `KEY=value` lines). Without them, users
+must add a client of their own. The maintainer sets them up once:
+
+- **Google** (`PHILO_GOOGLE_CLIENT_ID`, `PHILO_GOOGLE_CLIENT_SECRET`): in
+  Google Cloud, enable the Google Calendar API and set up the consent screen
+  (External, app name Philo, homepage
+  `https://oumike.github.io/philo-dashboard/`, privacy policy
+  `https://oumike.github.io/philo-dashboard/privacy.html`, authorized domain
+  `oumike.github.io`, scope `.../auth/calendar.readonly`). Create an OAuth
+  client of type **Web application** with the authorized redirect URI
+  `https://oumike.github.io/philo-dashboard/oauth.html`. Publish the app
+  ("In production"). Until Google verifies it (a sensitive scope: verify
+  the domain in Search Console and send a short demo video), users see an
+  "unverified app" warning and at most 100 can sign in.
+- **Microsoft** (`PHILO_MS_CLIENT_ID`): in Entra ID, register an app for
+  any organisation and personal Microsoft accounts, turn on **Allow public
+  client flows**, and add the delegated Microsoft Graph permission
+  `Calendars.Read`. There is no secret.
+
+The client secret ends up in the firmware, where it can be read out; that is
+accepted, as every sign-in also needs the one-time PKCE key kept on the
+device, and Google only returns to the relay page above.
+
 Describe the user-facing effect of each change in the PR, and call out
 anything users need to know, such as a settings change or a USB reflash.
 

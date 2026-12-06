@@ -6,3 +6,6 @@
 # Release signing key: never commit it (see CONTRIBUTING.md, Releases).
 *.pem
 dist/
+
+# Philo sign-in client secrets for local builds (tools/set_app_version.py).
+oauth_clients.env
