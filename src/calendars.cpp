@@ -601,11 +601,15 @@ bool remove(const std::string& id) {
   return true;
 }
 
-bool startSignIn(const std::string& id, std::string& url, std::string& err) {
+bool startSignIn(const std::string& id, const std::string& origin, std::string& url, std::string& err) {
   std::lock_guard<std::mutex> l(mu);
   Account* a = find(id);
   if (!a || a->kind == "caldav") {
     err = "No such account";
+    return false;
+  }
+  if (a->kind == "google" && !deviceOrigin(origin)) {
+    err = "Open the web page over http:// to sign in";
     return false;
   }
   SignIn& s = signins[id];
@@ -614,8 +618,11 @@ bool startSignIn(const std::string& id, std::string& url, std::string& err) {
   s.url.clear();
   s.message.clear();
   if (a->kind == "google") {
+    std::string nonce;
+    do nonce = randomText(20);
+    while (nonce.find_first_of("-.~_") != std::string::npos);
     s.verifier = randomText(64);
-    s.oauthState = randomText(16);
+    s.oauthState = googleState(nonce, origin);
     s.url = googleAuthUrl(a->clientId, pkceChallenge(s.verifier), s.oauthState);
     s.state = "browser";
     url = s.url;
@@ -646,6 +653,28 @@ bool finishGoogle(const std::string& id, const std::string& pasted, std::string&
   const std::string acct = id;
   post([acct, gen, code]() { exchangeGoogle(acct, gen, code); });
   return true;
+}
+
+bool finishGoogleReturn(const std::string& state, const std::string& code, const std::string& error,
+                        std::string& err) {
+  std::lock_guard<std::mutex> l(mu);
+  for (auto& [id, s] : signins) {
+    if (s.state != "browser" || s.oauthState.empty() || s.oauthState != state || !find(id)) continue;
+    if (!error.empty() || code.empty()) {
+      s.state = "failed";
+      s.message = error == "access_denied" ? "Sign-in was cancelled" : "Google said: " + (error.empty() ? "no code" : error);
+      err = s.message;
+      return false;
+    }
+    s.state = "working";
+    s.message.clear();
+    const uint32_t gen = s.gen;
+    const std::string acct = id;
+    post([acct, gen, code]() { exchangeGoogle(acct, gen, code); });
+    return true;
+  }
+  err = "This sign-in is not waiting any more. Start it again from the web page.";
+  return false;
 }
 
 void signInJson(const std::string& id, JsonObject out) {

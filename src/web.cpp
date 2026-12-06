@@ -473,8 +473,10 @@ void calDelete() {
 
 void calSignIn() {
   if (!authed()) return;
+  JsonDocument d;
+  if (!parse(d)) return;
   std::string url, err;
-  if (!calendars::startSignIn(idArg(), url, err)) {
+  if (!calendars::startSignIn(d["id"] | "", d["origin"] | "", url, err)) {
     sendError(400, err);
     return;
   }
@@ -482,6 +484,26 @@ void calSignIn() {
   r["ok"] = true;
   if (!url.empty()) r["url"] = url;
   sendJson(200, r);
+}
+
+// Where Google's relay page (site/oauth.html) sends the browser. No token:
+// the sign-in's random state is what ties the reply to it.
+void calGoogleReturn() {
+  std::string err;
+  const bool ok = calendars::finishGoogleReturn(server.arg("state").c_str(), server.arg("code").c_str(),
+                                                server.arg("error").c_str(), err);
+  std::string html =
+      "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+      "<title>Philo</title><body style='font:18px system-ui;margin:3em auto;max-width:30em;padding:0 1em'><h2>";
+  if (ok) {
+    html += "Google sign-in received</h2><p>Philo is finishing it now. Go back to the Philo tab, or close this one.";
+  } else {
+    html += "Google sign-in did not finish</h2><p>";
+    for (char c : err) html += c == '<' ? std::string("&lt;") : c == '&' ? std::string("&amp;") : std::string(1, c);
+  }
+  html += "</p><p><a href='/'>Open the Philo web page</a></p>";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(ok ? 200 : 400, "text/html", html.c_str());
 }
 
 void calGoogle() {
@@ -628,6 +650,7 @@ void begin() {
   server.on("/api/calendars/signin", HTTP_POST, calSignIn);
   server.on("/api/calendars/signin", HTTP_GET, calSignInStatus);
   server.on("/api/calendars/google", HTTP_POST, calGoogle);
+  server.on("/oauth/google", HTTP_GET, calGoogleReturn);
   server.on("/api/calendars/list", HTTP_GET, calCalendars);
   server.on("/api/calendars/list", HTTP_POST, calCalendars);
   server.onNotFound(notFound);

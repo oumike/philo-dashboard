@@ -263,7 +263,7 @@ void test_google_sign_in() {
   TEST_ASSERT_EQUAL_STRING("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
                            pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").c_str());
   const std::string u = googleAuthUrl("id.apps", "CH", "st");
-  TEST_ASSERT_NOT_EQUAL(std::string::npos, u.find("redirect_uri=http%3A%2F%2F127.0.0.1&"));
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, u.find("redirect_uri=https%3A%2F%2Foumike.github.io%2Fphilo-dashboard%2Foauth.html&"));
   TEST_ASSERT_NOT_EQUAL(std::string::npos, u.find("code_challenge=CH&state=st"));
   std::string code, state, err;
   TEST_ASSERT_TRUE(parseRedirect(" http://127.0.0.1/?state=st&code=4%2F0Ab_x&scope=https%3A%2F%2Fwww.googleapis.com ", code, state, err));
@@ -272,6 +272,53 @@ void test_google_sign_in() {
   TEST_ASSERT_FALSE(parseRedirect("http://127.0.0.1/?error=access_denied&state=st", code, state, err));
   TEST_ASSERT_EQUAL_STRING("Sign-in was cancelled", err.c_str());
   TEST_ASSERT_FALSE(parseRedirect("http://127.0.0.1/", code, state, err));
+
+  TEST_ASSERT_EQUAL_STRING("n0|http://philo.local", googleState("n0", "http://philo.local").c_str());
+  TEST_ASSERT_TRUE(deviceOrigin("http://philo.local"));
+  TEST_ASSERT_TRUE(deviceOrigin("http://192.168.50.57:8080"));
+  TEST_ASSERT_FALSE(deviceOrigin("https://philo.local"));
+  TEST_ASSERT_FALSE(deviceOrigin("http://philo.local/x"));
+  TEST_ASSERT_FALSE(deviceOrigin("http://evil.com@philo.local"));
+  TEST_ASSERT_FALSE(deviceOrigin("http://philo.local:"));
+  TEST_ASSERT_FALSE(deviceOrigin("http://"));
+  TEST_ASSERT_FALSE(deviceOrigin("javascript:alert(1)"));
+}
+
+void test_sources_and_merge() {
+  std::vector<Source> s;
+  std::string err;
+  TEST_ASSERT_TRUE(parseSources("", s, err));
+  TEST_ASSERT_EQUAL(0, s.size());
+  TEST_ASSERT_TRUE(parseSources(R"([{"a":"acc1","c":"/cal/home/","k":3},{"u":"webcal://x/y.ics","k":99},{"k":1}])", s, err));
+  TEST_ASSERT_EQUAL(2, s.size());
+  TEST_ASSERT_EQUAL_STRING("acc1", s[0].account.c_str());
+  TEST_ASSERT_EQUAL_STRING("/cal/home/", s[0].calendar.c_str());
+  TEST_ASSERT_EQUAL(3, s[0].color);
+  TEST_ASSERT_EQUAL_STRING("webcal://x/y.ics", s[1].url.c_str());
+  TEST_ASSERT_EQUAL(kSourceColors - 1, s[1].color);
+  TEST_ASSERT_FALSE(parseSources("{}", s, err));
+  TEST_ASSERT_FALSE(parseSources(R"([{"u":"a"},{"u":"b"},{"u":"c"},{"u":"d"},{"u":"e"},{"u":"f"},{"u":"g"}])", s, err));
+
+  std::vector<Events> lists(2);
+  lists[0].resize(2);
+  lists[0][0].start = 300;
+  lists[0][0].title = "late";
+  lists[0][1].start = 100;
+  lists[0][1].title = "early";
+  lists[1].resize(2);
+  lists[1][0].start = 200;
+  lists[1][0].title = "middle";
+  lists[1][1].start = 100;
+  lists[1][1].allDay = true;
+  lists[1][1].title = "all day";
+  const Events m = mergeEvents(lists, 3);
+  TEST_ASSERT_EQUAL(3, m.size());
+  TEST_ASSERT_EQUAL_STRING("all day", m[0].title.c_str());
+  TEST_ASSERT_EQUAL(1, m[0].source);
+  TEST_ASSERT_EQUAL_STRING("early", m[1].title.c_str());
+  TEST_ASSERT_EQUAL(0, m[1].source);
+  TEST_ASSERT_EQUAL_STRING("middle", m[2].title.c_str());
+  TEST_ASSERT_EQUAL(1, m[2].source);
 }
 
 void test_compact_round_trip() {
@@ -304,6 +351,7 @@ int main(int, char**) {
   RUN_TEST(test_google_and_graph);
   RUN_TEST(test_oauth_replies);
   RUN_TEST(test_google_sign_in);
+  RUN_TEST(test_sources_and_merge);
   RUN_TEST(test_compact_round_trip);
   return UNITY_END();
 }

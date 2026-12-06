@@ -1687,4 +1687,60 @@ bool eventsFromJson(std::string_view json, Events& out, std::string& err) {
   return true;
 }
 
+// ---- several calendars ---------------------------------------------------------
+
+bool parseSources(std::string_view json, std::vector<Source>& out, std::string& err) {
+  out.clear();
+  if (json.find_first_not_of(" \t\r\n") == std::string_view::npos) return true;
+  JsonDocument d;
+  if (deserializeJson(d, json.data(), json.size()) || !d.is<JsonArray>()) {
+    err = "Bad calendar list";
+    return false;
+  }
+  for (JsonObjectConst o : d.as<JsonArrayConst>()) {
+    Source s;
+    s.account = o["a"] | "";
+    s.calendar = o["c"] | "";
+    s.url = o["u"] | "";
+    s.color = std::clamp(o["k"] | 0, 0, kSourceColors - 1);
+    if (s.account.empty() && s.url.empty()) continue;
+    if (out.size() == kMaxSources) {
+      err = "At most " + std::to_string(kMaxSources) + " calendars";
+      return false;
+    }
+    out.push_back(std::move(s));
+  }
+  return true;
+}
+
+Events mergeEvents(const std::vector<Events>& lists, size_t max) {
+  Events out;
+  for (size_t i = 0; i < lists.size(); ++i)
+    for (const Event& e : lists[i]) {
+      out.push_back(e);
+      out.back().source = uint8_t(i);
+    }
+  sortAndCap(out, max);
+  return out;
+}
+
+bool deviceOrigin(std::string_view origin) {
+  constexpr std::string_view kScheme = "http://";
+  if (origin.size() > 100 || origin.substr(0, kScheme.size()) != kScheme) return false;
+  std::string_view host = origin.substr(kScheme.size()), port;
+  if (const size_t c = host.find(':'); c != std::string_view::npos) {
+    port = host.substr(c + 1);
+    host = host.substr(0, c);
+    if (port.empty() || port.size() > 5 ||
+        !std::all_of(port.begin(), port.end(), [](char ch) { return std::isdigit(uint8_t(ch)); }))
+      return false;
+  }
+  return !host.empty() && host.front() != '.' && host.front() != '-' &&
+         std::all_of(host.begin(), host.end(), [](char ch) { return std::isalnum(uint8_t(ch)) || ch == '.' || ch == '-'; });
+}
+
+std::string googleState(std::string_view nonce, std::string_view origin) {
+  return std::string(nonce) + "|" + std::string(origin);
+}
+
 }  // namespace philo::cal

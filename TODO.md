@@ -4,8 +4,9 @@
 
 - [ ] **Calendar widget**: built and tested on the host and with a mock web
   API, but it has never run on a Tab5. Try each source: an iCal link, iCloud
-  and another CalDAV server, Google sign-in (paste-back step), and Microsoft
-  device code. Watch memory with large `.ics` files (the cap is 3 MB) and that
+  and another CalDAV server, Google sign-in (the oauth.html relay, which
+  needs a Pages deploy, and the paste-back fallback), Microsoft device code,
+  and several calendars merged with their colours. Watch memory with large `.ics` files (the cap is 3 MB) and that
   token refresh survives a reboot.
 - [ ] **Background picture**: confirm the uploaded JPEG decodes with the right
   colours on the device, in both orientations, and that the opacity slider
@@ -22,7 +23,7 @@
 - [ ] Backups: optionally include Lua widgets, background pictures and
   calendar accounts. All three are kept on the device but left out. Accounts
   hold passwords and tokens, so they would need encrypting.
-- [ ] Calendar: merge several calendars into one widget; show tasks (VTODO).
+- [ ] Calendar: show tasks (VTODO).
 - [ ] GitHub widget: optional token. Without one, GitHub allows only 60
   requests an hour.
 - [ ] More widgets: Home Assistant (climate, sensors), and example Lua

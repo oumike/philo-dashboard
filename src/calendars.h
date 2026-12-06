@@ -23,11 +23,16 @@ void toJson(JsonArray out);
 bool save(JsonObjectConst in, std::string& id, std::string& err);
 bool remove(const std::string& id);
 
-// Sign-in. Google: returns the address to open in a browser (url), then
-// finishGoogle takes the address the browser ended on. Microsoft: starts the
-// device flow; the code to enter shows up in signInJson.
-bool startSignIn(const std::string& id, std::string& url, std::string& err);
+// Sign-in. Google: returns the address to open in a browser (url); Google's
+// relay page then sends the browser to /oauth/google on `origin` (the web
+// page's own, e.g. http://philo.local), which calls finishGoogleReturn.
+// finishGoogle takes a pasted address instead. Microsoft: starts the device
+// flow; the code to enter shows up in signInJson.
+bool startSignIn(const std::string& id, const std::string& origin, std::string& url, std::string& err);
 bool finishGoogle(const std::string& id, const std::string& pasted, std::string& err);
+// The relay's return: the sign-in is found by its state. error is Google's.
+bool finishGoogleReturn(const std::string& state, const std::string& code, const std::string& error,
+                        std::string& err);
 void signInJson(const std::string& id, JsonObject out);  // {state, code, url, message}
 
 // The account's calendars. listJson says {busy} until the list (or an error)

@@ -86,7 +86,7 @@ jobs:
             version="$(tr -d '[:space:]' < VERSION) (unreleased main)"
           fi
           head -c 8192 /dev/zero | tr '\0' '\377' > "$fw/otadata.bin"
-          cp site/index.html _site/
+          cp site/index.html site/oauth.html _site/
           sed "s/\"VERSION\"/\"$version\"/" site/manifest.json > _site/manifest.json
           ls -l "$fw"
       - uses: actions/upload-pages-artifact@v3

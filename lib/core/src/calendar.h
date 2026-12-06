@@ -19,6 +19,7 @@ struct Event {
   int64_t start = 0, end = 0;  // end is exclusive; all-day ends at local midnight
   bool allDay = false;
   std::string title, location;
+  uint8_t source = 0;  // which of the widget's calendars (mergeEvents sets it)
 };
 
 // Events overlapping [from, to), sorted by start (all-day first on a tie), at
@@ -96,9 +97,15 @@ bool parseDeviceCode(std::string_view json, DeviceCode& out, std::string& err);
 bool parseToken(std::string_view json, Token& out, bool& pending, bool& slowDown, std::string& err);
 
 // Google does not allow calendar scopes in the device flow, so it uses the
-// "Desktop app" code flow with PKCE: the browser ends on http://127.0.0.1/?code=...
-// (a page that fails to load) and the user pastes that address back.
-inline constexpr const char* kGoogleRedirect = "http://127.0.0.1";
+// web code flow with PKCE. Google sends the browser to a relay page on the
+// project's GitHub Pages site (site/oauth.html) that forwards code and state
+// to the device the sign-in started from: state is "<nonce>|<device origin>".
+// The address the browser ended on can also be pasted back by hand.
+inline constexpr const char* kGoogleRedirect = "https://oumike.github.io/philo-dashboard/oauth.html";
+// True for a web config origin the relay may send the browser back to:
+// http://host or http://host:port, nothing else.
+bool deviceOrigin(std::string_view origin);
+std::string googleState(std::string_view nonce, std::string_view origin);
 std::string pkceChallenge(std::string_view verifier);  // base64url(SHA-256(verifier))
 std::string googleAuthUrl(std::string_view clientId, std::string_view challenge, std::string_view state);
 std::string googleCodeBody(std::string_view clientId, std::string_view secret, std::string_view code,
@@ -110,6 +117,21 @@ bool parseRedirect(std::string_view pasted, std::string& code, std::string& stat
 // ---- Compact form the feeds keep (and the widget reads) ------------------------
 std::string eventsToJson(const Events& e);
 bool eventsFromJson(std::string_view json, Events& out, std::string& err);
+
+// ---- Several calendars in one widget -------------------------------------------
+// One calendar: an account's calendar, or an iCal link when account is "".
+struct Source {
+  std::string account, calendar, url;
+  int color = 0;  // 0..kSourceColors-1, into the widget's palette
+};
+constexpr size_t kMaxSources = 6;
+constexpr int kSourceColors = 8;
+// The widget's "sources" option: [{"a":account,"c":calendar,"u":url,"k":color}].
+// Entries with neither account nor link are skipped.
+bool parseSources(std::string_view json, std::vector<Source>& out, std::string& err);
+// All lists in one, sorted like the parsers sort, each event's source set to
+// the index of the list it came from; at most max.
+Events mergeEvents(const std::vector<Events>& lists, size_t max);
 
 // ---- Helpers (exposed for tests) -----------------------------------------------
 // Days since 1970-01-01 for a proleptic Gregorian date, and back.

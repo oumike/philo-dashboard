@@ -335,9 +335,12 @@ function optionsForm(t,w){
  const setKey=(k,v)=>{w.options=w.options||{};if(field(k)&&v===field(k).default)delete w.options[k];else w.options[k]=v;
   if(!Object.keys(w.options).length)delete w.options;markDirty()};
  let calSync=()=>{};
+ const multi=!!field('sources');
  t.options.forEach(f=>{
   const cur=val(f.key),set=v=>setKey(f.key,v);
   let input;
+  if(multi&&['calAccount','calCalendar','calUrl'].includes(f.ui))return;
+  if(f.ui==='calSources'){box.append(calSources(f,val,setKey));return}
   if(f.ui==='calAccount'){input=sel([['','None: an iCal link'],...calAccounts.map(a=>[a.id,a.name])],cur||'',e=>{set(e.target.value);setKey('calendar','');calSync()});
    if(cur&&!calAccounts.find(a=>a.id===cur)){const o=el('option',{value:cur},'(removed account)');o.selected=true;input.append(o)}}
   else if(f.ui==='calCalendar'){input=el('select',{});input.onchange=()=>set(input.value)}
@@ -372,6 +375,71 @@ function optionsForm(t,w){
   };
   calSync();
  }
+ return box;
+}
+
+// The calendar widget's list of calendars: [{a:account,c:calendar,u:iCal link,k:colour}].
+const SRC_COLORS=[['Blue','#3d74ad'],['Green','#2f8a63'],['Rose','#b85a63'],['Amber','#a87a22'],
+ ['Lavender','#7a5fb0'],['Teal','#2a8a8f'],['Coral','#b86a3a'],['Slate','#5f6f80']],MAX_SRC=6;
+function calSources(f,val,setKey){
+ const box=el('div',{}),list=el('div',{}),note=el('p',{class:'muted'}),lists={};
+ let src=[];
+ try{src=JSON.parse(val('sources')||'[]')}catch(e){}
+ if(!Array.isArray(src))src=[];
+ if(!src.length&&(val('account')||val('url')))src=[{a:val('account')||'',c:val('calendar')||'',u:val('url')||'',k:0}];
+ const save=()=>{
+  const out=src.map(x=>{const o={k:x.k||0};if(x.a){o.a=x.a;if(x.c)o.c=x.c}else o.u=x.u||'';return o});
+  const j=out.length?JSON.stringify(out):'';
+  if(j.length>(f.maxLen||900)){msg(note,'Too much for one widget: use fewer or shorter links.',1);return}
+  setKey('sources',j);['account','calendar','url'].forEach(k=>setKey(k,''));
+  note.className='muted';note.textContent=src.length?'':'Add a calendar: an iCal link or one from an account under Calendar accounts.';
+ };
+ const listOf=id=>lists[id]||(lists[id]=calList(id));
+ const draw=()=>{
+  list.innerHTML='';
+  src.forEach((x,i)=>{
+   const card=el('div',{style:'border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0'});
+   const dot=el('span',{style:'display:inline-block;width:14px;height:14px;border-radius:7px;vertical-align:middle;background:'+SRC_COLORS[x.k||0][1]});
+   const acc=sel([['','iCal link'],...calAccounts.map(a=>[a.id,a.name])],x.a||'',e=>{x.a=e.target.value;x.c='';save();draw()});
+   if(x.a&&!calAccounts.find(a=>a.id===x.a)){const o=el('option',{value:x.a},'(removed account)');o.selected=true;acc.append(o)}
+   const col=sel(SRC_COLORS.map((c,j)=>[String(j),c[0]]),String(x.k||0),e=>{x.k=+e.target.value;dot.style.background=SRC_COLORS[x.k][1];save()});
+   card.append(el('div',{class:'row'},dot,el('b',{},'Calendar '+(i+1)),col,
+    el('button',{class:'small danger',onclick:e=>{e.preventDefault();src.splice(i,1);save();draw()}},'Remove')),
+    el('label',{},el('span',{},'From'),acc));
+   const sub=el('p',{class:'muted'});
+   if(!x.a){
+    const u=el('input',{maxlength:512,placeholder:'https:// or webcal:// address',autocomplete:'off',spellcheck:'false',autocapitalize:'off'});
+    u.value=x.u||'';u.oninput=()=>{x.u=u.value.trim();save()};
+    card.append(el('label',{},el('span',{},'iCal link'),u));
+   }else{
+    const a=calAccounts.find(y=>y.id===x.a),c=el('select',{});c.disabled=true;
+    c.append(el('option',{value:x.c||''},'Loading calendars...'));
+    c.onchange=()=>{x.c=c.value;save()};
+    card.append(el('label',{},el('span',{},'Calendar'),c),sub);
+    if(!a)sub.textContent='That account was removed. Pick another.';
+    else if(a.kind!=='caldav'&&!a.signedIn)sub.textContent='Sign in to '+a.name+' first (Calendar accounts, below the widget list).';
+    if(a)listOf(x.a).then(d=>{
+     if(!c.isConnected)return;
+     c.innerHTML='';c.disabled=false;
+     const opts=a.kind==='caldav'?[]:[['','Main calendar']];
+     (d.calendars||[]).forEach(k=>opts.push([k.id,k.name||k.id]));
+     if(x.c&&!opts.find(o=>o[0]===x.c))opts.push([x.c,'(saved calendar)']);
+     if(!opts.length)opts.push(['','No calendars found']);
+     opts.forEach(([v,n])=>{const o=el('option',{value:v},n);if(v===(x.c||''))o.selected=true;c.append(o)});
+     if(a.kind==='caldav'&&!x.c&&d.calendars&&d.calendars.length){x.c=c.value;save()}
+     if(d.error){sub.textContent=d.error;sub.className='err';delete lists[x.a]}
+    });
+   }
+   list.append(card);
+  });
+  add.disabled=src.length>=MAX_SRC;
+ };
+ const add=el('button',{class:'small',onclick:e=>{e.preventDefault();
+  const used=src.map(x=>x.k||0),k=SRC_COLORS.findIndex((c,j)=>!used.includes(j));
+  src.push({a:'',u:'',k:k<0?0:k});save();draw()}},'Add calendar');
+ box.append(el('span',{class:'muted'},f.label||'Calendars'),list,el('div',{class:'row'},add),note);
+ draw();
+ if(!src.length)note.textContent='Add a calendar: an iCal link or one from an account under Calendar accounts.';
  return box;
 }
 
@@ -647,7 +715,10 @@ const GOOGLE_HELP=`Google needs your own (free) sign-in client:<ol>
 <li>At <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> make a project and enable the <b>Google Calendar API</b>.</li>
 <li>Set up the <b>OAuth consent screen</b> (Google Auth Platform): External, and add your Google account as a test user.
 Test-mode sign-ins end after 7 days, so publish it ("In production") to keep it; the "unverified app" warning is fine for your own use.</li>
-<li>Under <b>Clients</b> (Credentials), create an OAuth client ID of type <b>Desktop app</b> and paste its client ID and secret here.</li></ol>`;
+<li>Under <b>Clients</b> (Credentials), create an OAuth client ID of type <b>Web application</b>. Under
+<b>Authorized redirect URIs</b> add <code>https://oumike.github.io/philo-dashboard/oauth.html</code>
+(it only hands the sign-in back to this dashboard), then paste the client ID and secret here.</li></ol>
+A client made earlier as a <b>Desktop app</b> no longer works: make a Web application one.`;
 const MS_HELP=`Microsoft needs your own (free) app registration:<ol>
 <li>At <a href="https://entra.microsoft.com/" target="_blank" rel="noopener">entra.microsoft.com</a>, App registrations, New registration.
 For supported accounts pick the one that includes <b>personal Microsoft accounts</b> (or only your organisation).</li>
@@ -658,8 +729,11 @@ const CAL_KINDS=[
  ['icloud','iCloud','caldav','https://caldav.icloud.com','Your Apple ID email, and an app-specific password from <a href="https://account.apple.com/" target="_blank" rel="noopener">account.apple.com</a> (Sign-In and Security).'],
  ['fastmail','Fastmail','caldav','https://caldav.fastmail.com/dav/','Your Fastmail address, and an app password with calendar (CalDAV) access from Settings, Privacy &amp; Security.'],
  ['yahoo','Yahoo','caldav','https://caldav.calendar.yahoo.com','Your Yahoo address, and an app password from Account Security.'],
+ ['mailbox','mailbox.org','caldav','https://dav.mailbox.org','Your mailbox.org address and password (or an app password, Settings, Security).'],
+ ['posteo','Posteo','caldav','https://posteo.de:8443','Your Posteo address and password.'],
+ ['gmx','GMX','caldav','https://caldav.gmx.net','Your GMX address and password (turn on POP3/IMAP access in GMX settings first).'],
  ['nextcloud','Nextcloud','caldav','https://','Your server address ending in <b>/remote.php/dav</b>, your user name, and an app password (Settings, Security).'],
- ['caldav','Other CalDAV server','caldav','https://','The server address (often the host name is enough), user name and password.'],
+ ['caldav','Other CalDAV server','caldav','https://','The server address (often the host name is enough), user name and password.<br>Proton Calendar, Outlook shared calendars and most others offer an <b>iCal link</b> instead: no account needed, paste it straight into the widget.'],
  ['google','Google Calendar','google','',GOOGLE_HELP],
  ['microsoft','Microsoft 365 / Outlook.com','microsoft','',MS_HELP]];
 async function calList(id){
@@ -731,16 +805,18 @@ function editAccount(a){
 async function signIn(a){
  const dlg=calDialog('Sign in to '+a.name),body=$('#calBody'),note=el('p',{class:'muted'},'Starting...');
  body.append(note);$('#calBtns').append(el('button',{onclick:()=>dlg.close()},'Close'));dlg.showModal();
- let d;try{d=await jsonOf(await api('/api/calendars/signin',{json:{id:a.id}}))}catch(e){msg(note,e.message,1);return}
+ let d;try{d=await jsonOf(await api('/api/calendars/signin',{json:{id:a.id,origin:location.origin}}))}catch(e){msg(note,e.message,1);return}
  if(a.kind!=='google'){signWatch(a,note);return}
- note.textContent='';
- const addr=el('input',{style:'width:100%',placeholder:'http://127.0.0.1/?state=...&code=...',autocomplete:'off',spellcheck:'false',autocapitalize:'off'});
+ note.textContent='Waiting for Google...';
+ const addr=el('input',{style:'width:100%',placeholder:'https://...?state=...&code=...',autocomplete:'off',spellcheck:'false',autocapitalize:'off'});
  const done=el('button',{class:'primary'},'Finish sign-in');
- body.prepend(el('p',{},'1. ',el('a',{href:d.url,target:'_blank',rel:'noopener'},'Open Google sign-in'),' in a new tab and allow Philo to see your calendars.'),
-  el('p',{},'2. Google then sends that tab to a page that will not load (http://127.0.0.1/...). That is expected: copy the whole address from its address bar and paste it here.'),
-  el('label',{},addr),el('div',{class:'row'},done));
+ body.prepend(el('p',{},el('a',{href:d.url,target:'_blank',rel:'noopener'},'Open Google sign-in'),' in a new tab and allow Philo to see your calendars. The tab comes back to this dashboard and this window carries on by itself.'),
+  el('details',{},el('summary',{},'Didn\'t come back?'),
+   el('p',{class:'muted'},'If that tab ended on a page that did not load, copy the whole address from its address bar and paste it here.'),
+   el('label',{},addr),el('div',{class:'row'},done)));
+ signWatch(a,note);
  done.onclick=async()=>{
-  try{await jsonOf(await api('/api/calendars/google',{json:{id:a.id,address:addr.value}}));msg(note,'Signing in...');signWatch(a,note)}
+  try{await jsonOf(await api('/api/calendars/google',{json:{id:a.id,address:addr.value}}));msg(note,'Signing in...');clearTimeout(signT);signWatch(a,note)}
   catch(e){msg(note,e.message,1)}};
 }
 function signWatch(a,note){

@@ -123,8 +123,9 @@ return [=]() mutable {
   reply into something smaller before it is stored. `src/calendars.cpp`
   (the calendar widget's accounts) uses both.
 - A field's `ui` key is passed to the web page untouched; the calendar
-  widget uses `calAccount`, `calUrl` and `calCalendar` to get account and
-  calendar pickers there.
+  widget uses `calSources` (a list of calendars, each with a colour) to get
+  account and calendar pickers there; `calAccount`, `calUrl` and
+  `calCalendar` remain for widgets set up before it.
 
 ## Lua widgets
 

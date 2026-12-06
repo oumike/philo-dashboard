@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+ Google's sign-in redirect for Philo's calendar accounts. Google only sends
+ the browser to registered https addresses, so it comes here first; this page
+ forwards code and state to the dashboard the sign-in started from (state is
+ "<nonce>|http://host[:port]"). Nothing is stored or sent anywhere else, and
+ the code is useless without the secret and PKCE verifier kept on the device.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Philo - Google sign-in</title>
+<style>
+ body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#1f2d3a;min-height:100vh;
+  background:linear-gradient(135deg,#cfe3f5,#d6eedd)}
+ main{max-width:640px;margin:0 auto;padding:48px 20px}
+ .card{background:rgba(255,255,255,.7);border-radius:16px;padding:24px;margin-top:20px}
+ textarea{width:100%;box-sizing:border-box;font:13px monospace;height:6em}
+ a{color:#2f5f8f}
+</style>
+</head>
+<body>
+<main>
+ <h1>Philo</h1>
+ <div class="card">
+  <h2 id="title">Back to your dashboard...</h2>
+  <p id="msg">Sending the Google sign-in to your Philo.</p>
+  <div id="manual" hidden>
+   <p>If your dashboard didn't open, copy this address and paste it into the sign-in window on the
+    Philo web page (under "Didn't come back?"):</p>
+   <textarea id="addr" readonly></textarea>
+  </div>
+ </div>
+</main>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var state = q.get('state') || '', bar = state.indexOf('|');
+  var origin = bar > 0 ? state.slice(bar + 1) : '';
+  var addr = document.getElementById('addr');
+  addr.value = location.href;
+  document.getElementById('manual').hidden = false;
+  history.replaceState(null, '', location.pathname);
+  // Only ever back to a plain http://host[:port] origin, the dashboard's own.
+  if (!/^http:\/\/[A-Za-z0-9][A-Za-z0-9.-]*(:\d{1,5})?$/.test(origin)) {
+    document.getElementById('title').textContent = 'Not a Philo sign-in';
+    document.getElementById('msg').textContent =
+      'This page finishes Google sign-ins started from a Philo dashboard. Start again from its web page.';
+    return;
+  }
+  var p = new URLSearchParams();
+  ['state', 'code', 'error'].forEach(function (k) { if (q.has(k)) p.set(k, q.get(k)); });
+  location.replace(origin + '/oauth/google?' + p.toString());
+})();
+</script>
+</body>
+</html>
