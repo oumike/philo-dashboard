@@ -400,7 +400,9 @@ function calSources(f,val,setKey){
   src.forEach((x,i)=>{
    const card=el('div',{style:'border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0'});
    const dot=el('span',{style:'display:inline-block;width:14px;height:14px;border-radius:7px;vertical-align:middle;background:'+SRC_COLORS[x.k||0][1]});
-   const acc=sel([['','iCal link'],...calAccounts.map(a=>[a.id,a.name])],x.a||'',e=>{x.a=e.target.value;x.c='';save();draw()});
+   const acc=sel([['','iCal link'],...calAccounts.map(a=>[a.id,a.name]),['+','Add an account...']],x.a||'',e=>{
+    if(e.target.value==='+'){e.target.value=x.a||'';editAccount(null,id=>{x.a=id;x.c='';save();draw()});return}
+    x.a=e.target.value;x.c='';save();draw()});
    if(x.a&&!calAccounts.find(a=>a.id===x.a)){const o=el('option',{value:x.a},'(removed account)');o.selected=true;acc.append(o)}
    const col=sel(SRC_COLORS.map((c,j)=>[String(j),c[0]]),String(x.k||0),e=>{x.k=+e.target.value;dot.style.background=SRC_COLORS[x.k][1];save()});
    card.append(el('div',{class:'row'},dot,el('b',{},'Calendar '+(i+1)),col,
@@ -434,6 +436,8 @@ function calSources(f,val,setKey){
   });
   add.disabled=src.length>=MAX_SRC;
  };
+ // Accounts added or signed in meanwhile (also from this dialog): refresh.
+ calOnChange=()=>{if(!box.isConnected){calOnChange=null;return}for(const k in lists)delete lists[k];draw()};
  const add=el('button',{class:'small',onclick:e=>{e.preventDefault();
   const used=src.map(x=>x.k||0),k=SRC_COLORS.findIndex((c,j)=>!used.includes(j));
   src.push({a:'',u:'',k:k<0?0:k});save();draw()}},'Add calendar');
@@ -710,7 +714,7 @@ $('#logout').onclick=async()=>{await api('/api/logout',{method:'POST'}).catch(()
 window.onbeforeunload=()=>dirty?'Unsaved layout':undefined;
 
 // ---- calendar accounts ----
-let calAccounts=[],calBuiltIn={},signT=0;
+let calAccounts=[],calBuiltIn={},signT=0,calOnChange=null;
 const GOOGLE_HELP=`Google needs your own (free) sign-in client:<ol>
 <li>At <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> make a project and enable the <b>Google Calendar API</b>.</li>
 <li>Set up the <b>OAuth consent screen</b> (Google Auth Platform): External, and add your Google account as a test user.
@@ -743,6 +747,7 @@ async function calList(id){
 }
 async function loadCal(){
  try{const d=await jsonOf(await api('/api/calendars'));calAccounts=d.accounts;calBuiltIn=d.builtIn||{}}catch(e){return}
+ if(calOnChange)calOnChange();
  const box=$('#calAccts');box.innerHTML='';
  if(!calAccounts.length)box.append(el('p',{class:'muted'},'No accounts yet.'));
  calAccounts.forEach(a=>{
@@ -763,7 +768,8 @@ function calDialog(title){
  const dlg=$('#calDlg');clearTimeout(signT);dlg.onclose=()=>clearTimeout(signT);
  $('#calTitle').textContent=title;$('#calBody').innerHTML='';$('#calBtns').innerHTML='';return dlg;
 }
-function editAccount(a){
+// onSaved(id): called once the account is saved (the widget options use it).
+function editAccount(a,onSaved){
  const dlg=calDialog(a?'Edit '+a.name:'Add a calendar account'),body=$('#calBody'),f={},form=el('div',{}),note=el('p',{});
  let kind=a?a.kind:'icloud',id=a?a.id:'';
  const input=(k,label,attrs={})=>{const i=el('input',Object.assign({maxlength:300,autocomplete:'off',spellcheck:'false',autocapitalize:'off',style:'width:100%'},attrs));
@@ -799,6 +805,7 @@ function editAccount(a){
   for(const k in f)o[k]=f[k].value;
   try{
    const d=await jsonOf(await api('/api/calendars',{json:o}));id=d.id;await loadCal();
+   if(onSaved){onSaved(id);onSaved=null}
    if(K[2]==='caldav'){
     msg(note,'Checking the server...');
     const l=await calList(id);
