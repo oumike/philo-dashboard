@@ -45,4 +45,15 @@ void later(std::function<void()> fn);
 // Delete obj along with its closure when an LVGL callback holds one.
 void onDelete(lv_obj_t* obj, std::function<void()> fn);
 
+// A sheet: a large card over the dashboard with a title, a Close button and a
+// scrolling body, for a widget's details (see widgets::onTap). fill builds
+// the body and may return a tick, run 4 times a second while it is open (it
+// may clean and rebuild the body). Tapping outside or Close shuts it, and so
+// does the dashboard being rebuilt. One at a time: opening replaces it.
+using SheetTick = std::function<void()>;
+void openSheet(const std::string& title, std::function<SheetTick(lv_obj_t* body)> fill);
+void setSheetTitle(const std::string& title);
+void closeSheet();
+bool sheetOpen();
+
 }  // namespace ui

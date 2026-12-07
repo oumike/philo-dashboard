@@ -74,4 +74,15 @@ lv_obj_t* row(lv_obj_t* parent, int gap) {
   return r;
 }
 
+void onTap(lv_obj_t* card, std::function<void()> fn) {
+  // The dashboard makes it clickable again after stripping its children.
+  lv_obj_add_flag(card, LV_OBJ_FLAG_USER_1);
+  lv_obj_set_style_opa(card, LV_OPA_60, LV_STATE_PRESSED);
+  auto* p = new std::function<void()>(std::move(fn));
+  lv_obj_add_event_cb(
+      card, [](lv_event_t* e) { ui::later(*static_cast<std::function<void()>*>(lv_event_get_user_data(e))); },
+      LV_EVENT_SHORT_CLICKED, p);
+  ui::onDelete(card, [p] { delete p; });
+}
+
 }  // namespace widgets

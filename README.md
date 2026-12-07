@@ -17,6 +17,7 @@ A desktop dashboard for the **M5Stack Tab5**: a grid of widgets you arrange from
   - Both use Philo's own sign-in clients, built in from repository secrets (see [CONTRIBUTING.md](CONTRIBUTING.md)). Builds without them, or anyone who prefers, can use a client of their own under "Use your own sign-in client" in the account dialog.
 
   Accounts and their passwords/tokens stay on the device and are not in backups.
+- **moshi-hook widget**: watches the coding agents on a computer running [Moshi](https://getmoshi.app)'s `moshi-hook`: how many are waiting, working or done, which ones need you, and usage. Tap it to approve or deny a request, pick a plan option or answer a question. Add hosts under Layout, moshi-hook hosts: turn on SSH (Remote Login on macOS) on the host, put the device's key line (shown there) in `~/.ssh/authorized_keys` on the host, add the host's address and user, then check and trust its host key the first time it connects. The key and hosts stay on the device and are not in backups.
 - **Lua widgets**: write your own widgets in Lua in the browser, with web fetches and JSON. See [docs/WIDGETS.md](docs/WIDGETS.md#lua-widgets).
 - **Updates over Wi-Fi**: the device checks GitHub for a new release after joining Wi-Fi and then daily. Install it from device settings (Updates) or the web config's Device tab, or turn on automatic installs. Images are signed and checked before they boot, a release that fails to start rolls back, and settings are kept.
 - **Backup/restore**: download/upload from the web, or save/restore to the SD card from the device or the web.
@@ -64,8 +65,10 @@ Philo is free software under the [GNU General Public License v3.0 or later](LICE
 - [LVGL](https://lvgl.io) (MIT)
 - [ArduinoJson](https://arduinojson.org) (MIT)
 - [Lua](https://www.lua.org) 5.4 (MIT), in `lib/lua`
+- [LibSSH-ESP32](https://github.com/ewpa/LibSSH-ESP32) 5.10.0 (LGPL-2.1), for the moshi-hook widget
 - [Montserrat](https://github.com/JulietaUla/Montserrat) font (SIL OFL 1.1)
 - [pioarduino](https://github.com/pioarduino/platform-espressif32) / Arduino-ESP32 and ESP-IDF (Apache-2.0)
 - [ESP Web Tools](https://esphome.github.io/esp-web-tools/) for the web flasher (Apache-2.0)
 - [Open-Meteo](https://open-meteo.com) weather data (CC BY 4.0)
 - Over-the-air updates and the release tooling follow [monster-cyberspace](https://github.com/oumike/monster-cyberspace) and [camillia-mt](https://github.com/oumike/camillia-mt)
+- The moshi-hook widget's SSH link, gateway protocol and approval cards are ported from [rhino-moshi](https://github.com/oumike/rhino-moshi)

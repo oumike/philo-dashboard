@@ -113,6 +113,7 @@ void build(int page) {
       const philo::WidgetCfg& wc = src[p.src];
       if (auto t = ::widgets::create(wc.type, wc.options, content, ctx)) ticks.push_back(std::move(t));
       stripClicks(frame);
+      if (lv_obj_has_flag(content, LV_OBJ_FLAG_USER_1)) lv_obj_add_flag(content, LV_OBJ_FLAG_CLICKABLE);  // onTap
     }
   }
 
@@ -145,7 +146,7 @@ void tick() {
   }
   const int cycle = app::cfg().cycleSec;
   if (cycle > 0 && pageCount > 1 && now - display::lastTouchMs() > kTouchPauseMs &&
-      now - lastCycle >= uint32_t(cycle) * 1000 && !settings::isOpen()) {
+      now - lastCycle >= uint32_t(cycle) * 1000 && !settings::isOpen() && !sheetOpen()) {
     lastCycle = now;
     lv_tileview_set_tile_by_index(tiles, (current + 1) % pageCount, 0, LV_ANIM_ON);
   }
@@ -155,6 +156,7 @@ int page() { return current; }
 bool active() { return shown; }
 
 void leave() {
+  closeSheet();  // its tick may hold the widgets' objects
   ticks.clear();
   tiles = dots = nullptr;
   shown = false;

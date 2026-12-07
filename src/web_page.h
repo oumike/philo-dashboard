@@ -109,9 +109,17 @@ textarea{font:inherit;color:var(--text);background:var(--field);border:1px solid
   <p class="muted">For the Calendar widget: iCloud, Fastmail, Yahoo, Nextcloud and other CalDAV servers, Google and Microsoft.
   A public or secret iCal link needs no account. Accounts stay on the dashboard and aren't in backups.</p>
   <div id="calAccts" class="list"></div><p id="calMsg"></p></div>
+ <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">moshi-hook hosts</h2>
+  <button id="moshiAdd">Add host</button></div>
+  <p class="muted">For the moshi-hook widget: the computers running moshi-hook. Philo signs in over SSH with its own key.
+  Add this line to <code>~/.ssh/authorized_keys</code> on each host (it only allows the moshi-hook gateway, no shell):</p>
+  <div class="row" style="flex-wrap:nowrap"><input id="moshiKey" readonly style="flex:1;font-family:monospace">
+  <button class="small" id="moshiCopy">Copy</button></div>
+  <div id="moshiHosts" class="list"></div><p id="moshiMsg"></p></div>
 </section>
 <dialog id="calDlg"><h2 id="calTitle"></h2><div id="calBody"></div><div class="row" id="calBtns" style="justify-content:flex-end"></div></dialog>
 
+<dialog id="moshiDlg"><h2 id="moshiTitle"></h2><div id="moshiBody"></div><div class="row" id="moshiBtns" style="justify-content:flex-end"></div></dialog>
 <dialog id="optDlg"><h2 id="optTitle"></h2><div id="optBody"></div><div class="row" id="optBtns" style="justify-content:flex-end"></div></dialog>
 <dialog id="codeDlg" class="wide"><h2 id="codeTitle"></h2>
  <textarea id="luaSrc" spellcheck="false" autocapitalize="off"></textarea>
@@ -343,6 +351,9 @@ function optionsForm(t,w){
   if(f.ui==='calSources'){box.append(calSources(f,val,setKey));return}
   if(f.ui==='calAccount'){input=sel([['','None: an iCal link'],...calAccounts.map(a=>[a.id,a.name])],cur||'',e=>{set(e.target.value);setKey('calendar','');calSync()});
    if(cur&&!calAccounts.find(a=>a.id===cur)){const o=el('option',{value:cur},'(removed account)');o.selected=true;input.append(o)}}
+  else if(f.ui==='moshiHost'){input=sel([['','Pick a host'],...moshiHosts.map(h=>[h.id,h.name])],cur||'',e=>set(e.target.value));
+   if(cur&&!moshiHosts.find(h=>h.id===cur)){const o=el('option',{value:cur},'(removed host)');o.selected=true;input.append(o)}
+   if(!moshiHosts.length)box.append(el('p',{class:'muted'},'Add a host under moshi-hook hosts first.'))}
   else if(f.ui==='calCalendar'){input=el('select',{});input.onchange=()=>set(input.value)}
   else if(f.type==='bool'){input=el('input',{type:'checkbox'});input.checked=!!cur;input.onchange=()=>set(input.checked)}
   else if(f.type==='select'){input=sel(f.choices.map(c=>[c,c]),cur,e=>set(e.target.value))}
@@ -850,12 +861,67 @@ function signWatch(a,note){
 }
 $('#calAdd').onclick=()=>editAccount(null);
 
+let moshiHosts=[];
+const MOSHI_STATUS={idle:['muted','Not shown on a widget'],connecting:['muted','Connecting'],online:['ok','Online'],
+ offline:['err','Offline'],hostKeyUnknown:['err','New host key: check and trust it'],hostKeyChanged:['err','Host key changed'],
+ authRefused:['err','Key refused: add the line above to authorized_keys'],incompatible:['err','moshi-hook version not supported']};
+async function loadMoshi(){
+ let d;try{d=await jsonOf(await api('/api/moshi'))}catch(e){return}
+ moshiHosts=d.hosts;$('#moshiKey').value=d.key||'';
+ const box=$('#moshiHosts');box.innerHTML='';
+ if(!moshiHosts.length)box.append(el('p',{class:'muted'},'No hosts yet.'));
+ moshiHosts.forEach(h=>{
+  const [cls,txt]=MOSHI_STATUS[h.status]||['muted',h.status],st=el('div',{},el('span',{class:cls},txt));
+  if(h.detail&&h.status!=='online')st.append(' ',el('span',{class:'muted'},h.detail));
+  box.append(el('div',{},el('span',{},el('b',{},h.name),' ',el('span',{class:'muted'},h.user+'@'+h.address+(h.port!==22?':'+h.port:'')),st),
+   el('span',{class:'row',style:'flex-wrap:nowrap'},
+    h.status==='hostKeyUnknown'&&h.seen?el('button',{class:'small primary',onclick:()=>moshiTrust(h)},'Trust key'):'',
+    h.hostKey?el('button',{class:'small',onclick:()=>moshiForget(h)},'Forget key'):'',
+    el('button',{class:'small',onclick:()=>editMoshi(h)},'Edit'),
+    el('button',{class:'small danger',onclick:()=>removeMoshi(h)},'Remove'))));
+ });
+}
+async function moshiPost(path,h,done){
+ try{await jsonOf(await api(path,{json:{id:h.id}}));msg($('#moshiMsg'),done);loadMoshi()}catch(e){msg($('#moshiMsg'),e.message,1)}
+}
+function moshiTrust(h){
+ if(!confirm('Trust this host key for '+h.name+'?\n\n'+h.seen+'\n\nCompare it with the output of ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub on the host.'))return;
+ moshiPost('/api/moshi/trust',h,'Trusted '+h.name+'\'s key.');
+}
+function moshiForget(h){
+ if(!confirm('Forget the saved host key for '+h.name+'? The next key it shows has to be trusted again.'))return;
+ moshiPost('/api/moshi/forget',h,'Forgot '+h.name+'\'s key.');
+}
+function removeMoshi(h){
+ if(!confirm('Remove '+h.name+'? moshi-hook widgets using it go blank.'))return;
+ moshiPost('/api/moshi/delete',h,'Removed '+h.name+'.');
+}
+function editMoshi(h){
+ const dlg=$('#moshiDlg'),body=$('#moshiBody'),f={},note=el('p',{});
+ $('#moshiTitle').textContent=h?'Edit '+h.name:'Add a moshi-hook host';body.innerHTML='';$('#moshiBtns').innerHTML='';
+ const input=(k,label,v,attrs={})=>{const i=el('input',Object.assign({maxlength:120,autocomplete:'off',spellcheck:'false',autocapitalize:'off',style:'width:100%'},attrs));
+  i.value=v;f[k]=i;return el('label',{},el('span',{},label),i)};
+ body.append(input('name','Name',h?h.name:'',{maxlength:40,placeholder:'Same as the address'}),
+  input('address','Address',h?h.address:'',{placeholder:'host name or IP'}),
+  input('port','SSH port',h?h.port:22,{type:'number',min:1,max:65535}),
+  input('user','User name',h?h.user:'',{maxlength:64}),note);
+ const save=async()=>{
+  const o={name:f.name.value,address:f.address.value,port:+f.port.value,user:f.user.value};if(h)o.id=h.id;
+  try{await jsonOf(await api('/api/moshi',{json:o}));dlg.close();msg($('#moshiMsg'),'Saved. Pick it in a moshi-hook widget\'s options.');loadMoshi()}
+  catch(e){msg(note,e.message,1)}};
+ $('#moshiBtns').append(el('button',{onclick:()=>dlg.close()},'Cancel'),el('button',{class:'primary',onclick:save},'Save'));
+ dlg.showModal();
+}
+$('#moshiAdd').onclick=()=>editMoshi(null);
+$('#moshiCopy').onclick=async()=>{const k=$('#moshiKey');
+ try{await navigator.clipboard.writeText(k.value);msg($('#moshiMsg'),'Copied.')}catch(e){k.select();document.execCommand('copy');msg($('#moshiMsg'),'Copied.')}};
+
 async function start(){
  try{const w=await jsonOf(await api('/api/widgets'));types=w.types;sizes=w.sizes;cfg=await jsonOf(await api('/api/config'))}
  catch(e){showPair();return}
  $('#pair').classList.add('hidden');$('#app').classList.remove('hidden');
  portraitView=cfg.rotation===1||cfg.rotation===3;
- fillSettings();loadStatus();await normalize();reloadTypes();bgLoad();loadCal();
+ fillSettings();loadStatus();await normalize();reloadTypes();bgLoad();loadCal();loadMoshi();
 }
 if(token)start();else showPair();
 </script></body></html>)HTML";

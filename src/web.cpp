@@ -14,6 +14,7 @@
 #include "calendars.h"
 #include "display.h"
 #include "layout.h"
+#include "moshi.h"
 #include "net.h"
 #include "ota.h"
 #include "scripts.h"
@@ -536,6 +537,49 @@ void calCalendars() {
   sendJson(200, d);
 }
 
+// ---- moshi-hook hosts ----
+
+void moshiList() {
+  if (!authed()) return;
+  JsonDocument d;
+  moshi::toJson(d.to<JsonObject>());
+  sendJson(200, d);
+}
+
+void moshiSave() {
+  if (!authed()) return;
+  JsonDocument d;
+  if (!parse(d)) return;
+  std::string id, err;
+  if (!moshi::save(d.as<JsonObjectConst>(), id, err)) {
+    sendError(400, err);
+    return;
+  }
+  JsonDocument r;
+  r["ok"] = true;
+  r["id"] = id;
+  sendJson(200, r);
+}
+
+void moshiDelete() {
+  if (!authed()) return;
+  if (moshi::remove(idArg())) sendOk();
+  else sendError(404, "No such host");
+}
+
+void moshiTrust() {
+  if (!authed()) return;
+  std::string err;
+  if (moshi::trust(idArg(), err)) sendOk();
+  else sendError(400, err);
+}
+
+void moshiForget() {
+  if (!authed()) return;
+  if (moshi::forget(idArg())) sendOk();
+  else sendError(404, "No such host");
+}
+
 // ---- page and captive portal ----
 
 // ---- background picture ----
@@ -655,6 +699,11 @@ void begin() {
   server.on("/oauth/google", HTTP_GET, calGoogleReturn);
   server.on("/api/calendars/list", HTTP_GET, calCalendars);
   server.on("/api/calendars/list", HTTP_POST, calCalendars);
+  server.on("/api/moshi", HTTP_GET, moshiList);
+  server.on("/api/moshi", HTTP_POST, moshiSave);
+  server.on("/api/moshi/delete", HTTP_POST, moshiDelete);
+  server.on("/api/moshi/trust", HTTP_POST, moshiTrust);
+  server.on("/api/moshi/forget", HTTP_POST, moshiForget);
   server.onNotFound(notFound);
   server.begin();
 }

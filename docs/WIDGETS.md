@@ -82,12 +82,33 @@ orientations; the `layout_test` widget and the web preview help with that.
   no neon.
 - **No clickable children.** Taps and swipes belong to the dashboard (swipe
   pages, long-press opens settings). The dashboard strips the clickable flag
-  anyway.
+  anyway. For a tap on the whole card, see "Details on tap".
 - **The tick runs about once a second** while the page exists. Keep it cheap.
   Capture objects by value; they live as long as the widget does.
 - **Never block** (no HTTP, no `delay`) in create or tick. See "Real data".
 - Helpers: `column`, `row`, `header`, `titleFont`, `ui::label`, `ui::box`,
   `ui::cardStyle`.
+
+## Details on tap
+
+A widget can open a sheet (a large modal over the dashboard) when its card is
+tapped. Long press still opens settings, and swipes still change pages.
+
+```cpp
+widgets::onTap(card, [] {
+  ui::openSheet("Details", [](lv_obj_t* body) -> ui::SheetTick {
+    // build into body (a scrolling column); buttons are fine here
+    return [] { /* runs every 250 ms while the sheet is open */ };
+  });
+});
+```
+
+- `fn` runs deferred (via `ui::later`), so it may rebuild the screen.
+- Inside the sheet, children may be clickable. The same rules apply
+  otherwise: ASCII, `ui::color::`, never block.
+- The tick may call `ui::closeSheet()` or `ui::setSheetTitle()`.
+- The sheet closes when the dashboard is rebuilt (settings, layout change),
+  and auto-cycling pauses while it is open. `src/widgets/moshi.cpp` uses it.
 
 ## Real data
 
@@ -125,7 +146,8 @@ return [=]() mutable {
 - A field's `ui` key is passed to the web page untouched; the calendar
   widget uses `calSources` (a list of calendars, each with a colour) to get
   account and calendar pickers there; `calAccount`, `calUrl` and
-  `calCalendar` remain for widgets set up before it.
+  `calCalendar` remain for widgets set up before it. `moshiHost` picks a
+  host from the web page's moshi-hook hosts list.
 
 ## Lua widgets
 

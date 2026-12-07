@@ -57,6 +57,10 @@ lv_obj_t* column(lv_obj_t* card, int gap = 8);      // makes card a flex column
 lv_obj_t* header(lv_obj_t* card, const Ctx& c, const char* text);
 lv_obj_t* row(lv_obj_t* parent, int gap = 12);      // full-width flex row
 
+// Makes the whole card tappable (a short tap; holding still opens settings).
+// fn runs deferred, typically opening a ui::openSheet with the details.
+void onTap(lv_obj_t* card, std::function<void()> fn);
+
 }  // namespace widgets
 
 // id: lowercase, stored in settings, never rename. sizes: kAllSizes or

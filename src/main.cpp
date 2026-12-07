@@ -8,6 +8,7 @@
 #include "calendars.h"
 #include "display.h"
 #include "feeds.h"
+#include "moshi.h"
 #include "net.h"
 #include "ota.h"
 #include "scripts.h"
@@ -23,6 +24,7 @@ void setup() {
   board::begin();
   scripts::begin();  // registers Lua widgets before the config is checked
   calendars::begin();  // accounts, before widgets subscribe
+  moshi::begin();      // moshi-hook hosts and the device key, likewise
   app::begin();
   const philo::Config& c = app::cfg();
   display::begin(c.rotation == philo::kRotationAuto ? 0 : c.rotation);
